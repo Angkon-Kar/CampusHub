@@ -1,10 +1,11 @@
 // client/src/components/PostCard.jsx
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Heart, Eye, MoreVertical, Flag, Lock, ExternalLink, Clock, Share2 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { sanitizeHtml, stripHtml } from '../utils/sanitize';
+import { sanitizeHtml } from '../utils/sanitize';
+import { estimateReadTime } from '../utils/readTime';
 import { Avatar } from './Avatar';
 
 const TYPE_STYLES = {
@@ -13,8 +14,6 @@ const TYPE_STYLES = {
   course: { label: 'Free course', style: 'bg-emerald-50 text-emerald-700' },
   project: { label: 'Project', style: 'bg-amber-50 text-amber-700' },
 };
-
-const LONG_POST_CHARS = 280;
 
 export const PostCard = ({
   post,
@@ -29,7 +28,6 @@ export const PostCard = ({
 }) => {
   const {
     _id,
-    slug,
     title,
     content,
     fontFamily,
@@ -48,8 +46,6 @@ export const PostCard = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
   const menuButtonRef = useRef(null);
-
-  const postPath = `/post/${slug || _id}`;
 
   // Close the 3-dot menu on outside click (this also closes it when another card's menu opens) or Escape
   useEffect(() => {
@@ -78,7 +74,7 @@ export const PostCard = ({
 
   const handleShare = async () => {
     setMenuOpen(false);
-    const shareUrl = `${window.location.origin}${postPath}`;
+    const shareUrl = `${window.location.origin}/post/${_id}`;
 
     if (navigator.share) {
       try {
@@ -99,10 +95,8 @@ export const PostCard = ({
 
   const { label, style } = TYPE_STYLES[type] || { label: type, style: 'bg-slate-100 text-slate-700' };
 
-  // Long posts get a "Long read" label and a link to the full page
-  const plainText = stripHtml(content);
-  const isLong = plainText.length > LONG_POST_CHARS;
-  const readMinutes = Math.max(1, Math.round(plainText.split(/\s+/).filter(Boolean).length / 200));
+  // Realistic reading time for technical/bilingual posts (Long read badge only for 2+ min)
+  const { minutes: readMinutes, isTruncated, isLongRead } = estimateReadTime(content);
 
   return (
     <motion.article
@@ -122,7 +116,7 @@ export const PostCard = ({
               {college} &middot; {department}
               {semester ? <> &middot; Sem {semester}</> : session && session !== 'General' ? <> &middot; {session}</> : null}
             </span>
-            {isLong && (
+            {isLongRead && (
               <span className="chip bg-amber-50 text-amber-700">
                 <Clock size={11} /> Long read &middot; {readMinutes} min
               </span>
@@ -142,11 +136,16 @@ export const PostCard = ({
             >
               <MoreVertical size={16} />
             </button>
+            <AnimatePresence>
             {menuOpen && (
-              <div
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95, y: -4 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: -4 }}
+                transition={{ duration: 0.14, ease: 'easeOut' }}
                 role="menu"
                 aria-label="Post options"
-                className="absolute right-0 mt-1 w-48 bg-white border border-slate-200 rounded-xl shadow-lg shadow-slate-900/5 p-1.5 z-20"
+                className="absolute right-0 mt-1 w-48 bg-white/95 backdrop-blur-lg border border-slate-200 rounded-xl shadow-xl shadow-slate-900/10 p-1.5 z-20 origin-top-right"
               >
                 <button
                   type="button"
@@ -167,13 +166,14 @@ export const PostCard = ({
                 >
                   <Flag size={14} /> Report this link
                 </button>
-              </div>
+              </motion.div>
             )}
+            </AnimatePresence>
           </div>
         </div>
 
         <h3 className="font-bold text-base text-slate-900 leading-snug line-clamp-2 transition-colors group-hover:text-indigo-700">
-          <Link to={postPath} className="focus-visible:outline-none focus-visible:underline">
+          <Link to={`/post/${_id}`} className="focus-visible:outline-none focus-visible:underline">
             {title}
           </Link>
         </h3>
@@ -190,8 +190,8 @@ export const PostCard = ({
           dangerouslySetInnerHTML={{ __html: sanitizeHtml(content) }}
         />
 
-        {isLong && (
-          <Link to={postPath} className="inline-block py-2 -my-1.5 text-sm font-medium text-indigo-600 hover:text-indigo-700">
+        {isTruncated && (
+          <Link to={`/post/${_id}`} className="inline-block py-2 -my-1.5 text-sm font-medium text-indigo-600 hover:text-indigo-700">
             Read the full post &rarr;
           </Link>
         )}
