@@ -6,7 +6,8 @@ import { motion } from 'framer-motion';
 import { ArrowLeft, Heart, Eye, ExternalLink, Lock, Flag, Pencil, Trash2, Clock, Link2, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { apiRequest } from '../utils/apiClient';
-import { sanitizeHtml, stripHtml } from '../utils/sanitize';
+import { sanitizeHtml } from '../utils/sanitize';
+import { estimateReadTime } from '../utils/readTime';
 import { useAuth } from '../hooks/useAuth';
 import { Modal } from '../components/Modal';
 import { Avatar } from '../components/Avatar';
@@ -31,6 +32,7 @@ export const PostDetailPage = () => {
   const [result, setResult] = useState({ key: '', post: null, error: '' });
   const [reportOpen, setReportOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [relatedPosts, setRelatedPosts] = useState([]);
 
   const key = `${firebaseUser?.uid || 'guest'}|${id}`;
   const loading = authLoading || result.key !== key;
@@ -83,6 +85,30 @@ export const PostDetailPage = () => {
     };
   }, [postId, isApproved, firebaseUser]);
 
+
+  // Load similar approved posts (scored by subject, shared tags, department)
+  useEffect(() => {
+    if (!postId || !isApproved) {
+      setRelatedPosts([]);
+      return;
+    }
+    let cancelled = false;
+
+    const loadRelated = async () => {
+      try {
+        const { posts = [] } = await apiRequest(`/api/posts/${postId}/related`);
+        if (!cancelled) setRelatedPosts(posts);
+      } catch {
+        if (!cancelled) setRelatedPosts([]);
+      }
+    };
+    loadRelated();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [postId, isApproved]);
+
   // The browser tab shows the post title while reading
   useEffect(() => {
     if (!post) return;
@@ -93,13 +119,6 @@ export const PostDetailPage = () => {
     };
   }, [post]);
 
-  // Redirect to the post's slug if it exists and is different from the current ID
-  useEffect(() => {
-    if (post?.slug && id !== post.slug) {
-      navigate(`/post/${post.slug}`, { replace: true });
-    }
-  }, [post?.slug, id, navigate]);
-
   const updatePost = (changes) => setResult((previous) => ({ ...previous, post: { ...previous.post, ...changes } }));
 
   const handleOpen = async () => {
@@ -109,7 +128,7 @@ export const PostDetailPage = () => {
     }
     try {
       const token = await firebaseUser.getIdToken();
-      const { downloadUrl, views } = await apiRequest(`/api/posts/${postId}/access-link`, { method: 'POST', token });
+      const { downloadUrl, views } = await apiRequest(`/api/posts/${id}/access-link`, { method: 'POST', token });
       updatePost({ views });
       toast.success('Opening verified link...');
       window.open(downloadUrl, '_blank', 'noopener,noreferrer');
@@ -122,7 +141,7 @@ export const PostDetailPage = () => {
     if (!firebaseUser || !dbUser) return toast.error('Please sign in to react.');
     try {
       const token = await firebaseUser.getIdToken();
-      const { likesCount, loved } = await apiRequest(`/api/posts/${postId}/love`, { method: 'POST', token });
+      const { likesCount, loved } = await apiRequest(`/api/posts/${id}/love`, { method: 'POST', token });
       updatePost({ likesCount, lovedByMe: loved });
     } catch (error) {
       toast.error(error.message);
@@ -149,7 +168,7 @@ export const PostDetailPage = () => {
   const handleDelete = async () => {
     try {
       const token = await firebaseUser.getIdToken();
-      const { message } = await apiRequest(`/api/posts/${postId}`, { method: 'DELETE', token });
+      const { message } = await apiRequest(`/api/posts/${id}`, { method: 'DELETE', token });
       toast.success(message);
       navigate(`/${dbUser.username}`, { state: { tab: 'status' } });
     } catch (error) {
@@ -196,7 +215,7 @@ export const PostDetailPage = () => {
     isOwner,
   } = post;
   const typeLabel = POST_TYPES.find(({ id: typeId }) => typeId === type)?.label || type;
-  const readMinutes = Math.max(1, Math.round(stripHtml(content).split(/\s+/).filter(Boolean).length / 200));
+  const { minutes: readMinutes } = estimateReadTime(content);
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
@@ -328,7 +347,7 @@ export const PostDetailPage = () => {
 
         {isOwner && (
           <div className="flex flex-wrap gap-3">
-            <Link to={`/post/${postId}/edit`} className="btn-secondary">
+            <Link to={`/post/${id}/edit`} className="btn-secondary">
               <Pencil size={15} /> {status === 'declined' ? 'Edit and resubmit' : 'Edit post'}
             </Link>
             <button type="button" onClick={() => setDeleteOpen(true)} className="btn-secondary !text-rose-600 hover:!bg-rose-50">
@@ -336,9 +355,90 @@ export const PostDetailPage = () => {
             </button>
           </div>
         )}
+
+        {relatedPosts.length > 0 && (
+          <section className="pt-6 border-t border-slate-200/80 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-extrabold tracking-tight text-slate-900">Similar resources</h2>
+              <Link
+                to={
+                  subjectCode
+                    ? `/?department=${encodeURIComponent(department)}&subject=${encodeURIComponent(subjectCode)}`
+                    : `/?department=${encodeURIComponent(department)}`
+                }
+                className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+              >
+                Explore more &rarr;
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {relatedPosts.map((item, idx) => {
+                const itemTypeLabel = POST_TYPES.find(({ id: tId }) => tId === item.type)?.label || item.type;
+                return (
+                  <motion.div
+                    key={item._id}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.25, delay: idx * 0.05 }}
+                  >
+                    <Link
+                      to={`/post/${item._id}`}
+                      className="group card card-hover h-full p-4 flex flex-col justify-between gap-3 block"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700">
+                            {itemTypeLabel}
+                          </span>
+                          <span className="chip">
+                            {item.department}
+                            {item.semester ? ` · Sem ${item.semester}` : ''}
+                          </span>
+                        </div>
+
+                        <h3 className="font-bold text-sm text-slate-900 leading-snug line-clamp-2 group-hover:text-indigo-700 transition-colors">
+                          {item.title}
+                        </h3>
+
+                        {item.subjectCode && (
+                          <p className="text-xs text-slate-500 line-clamp-1">
+                            {item.subjectCode} &middot; {item.subjectName}
+                          </p>
+                        )}
+
+                        {item.tags?.length > 0 && (
+                          <div className="flex flex-wrap gap-1 pt-0.5">
+                            {item.tags.slice(0, 3).map((t) => (
+                              <span key={t} className="text-[11px] text-indigo-600 bg-indigo-50/70 px-2 py-0.5 rounded-md">
+                                #{t}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                        <span className="truncate">@{item.author?.username}</span>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <span className="inline-flex items-center gap-1">
+                            <Eye size={13} /> {item.views || 0}
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <Heart size={13} /> {item.likesCount || 0}
+                          </span>
+                        </div>
+                      </div>
+                    </Link>
+                  </motion.div>
+                );
+              })}
+            </div>
+          </section>
+        )}
       </motion.article>
 
-      {reportOpen && <ReportModal post={{ _id: postId, title }} onClose={() => setReportOpen(false)} />}
+      {reportOpen && <ReportModal post={{ _id: id, title }} onClose={() => setReportOpen(false)} />}
 
       <Modal isOpen={deleteOpen} onClose={() => setDeleteOpen(false)} title="Delete this post?" size="sm">
         <div className="space-y-5">

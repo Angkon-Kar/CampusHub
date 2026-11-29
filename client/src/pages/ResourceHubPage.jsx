@@ -23,7 +23,7 @@ import { getSubjectOptions, groupSubjectOptions, semesterText, SEMESTER_COUNT } 
 import { MAX_TAGS_PER_POST } from '../utils/tags';
 
 const TYPE_TABS = [{ id: 'All', label: 'All' }, ...POST_TYPES];
-const PAGE_SIZE = 12;
+const PAGE_SIZE = 9;
 
 // Filters live in the page URL (?type=article&college=SIMT), so footer links, refresh and sharing all work
 // tag holds up to 5 tags separated by commas (?tag=dsa,midterm): a post must have all of them
@@ -269,7 +269,7 @@ export const ResourceHubPage = () => {
       {/* Hero */}
       <section className="relative overflow-hidden border-b border-slate-200/70 bg-gradient-to-b from-white via-white to-indigo-50/40">
         <div className="bg-dots absolute inset-0" aria-hidden="true" />
-        <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[36rem] h-[18rem] rounded-full bg-indigo-200/30 blur-3xl" aria-hidden="true" />
+        <div className="animate-float-slow absolute -top-24 left-1/2 w-[38rem] h-[20rem] rounded-full bg-gradient-to-r from-indigo-200/40 via-violet-200/35 to-sky-200/35 blur-3xl pointer-events-none" aria-hidden="true" />
 
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-12 pb-10 sm:pt-20 sm:pb-14">
           <motion.div
@@ -300,7 +300,7 @@ export const ResourceHubPage = () => {
                 placeholder="Search by topic, subject or #tag, e.g. algorithms"
                 value={filters.search}
                 onChange={(e) => setFilter('search', e.target.value)}
-                className="input !pl-11 !py-3.5 !rounded-2xl shadow-sm shadow-slate-900/5"
+                className="input glass-surface !pl-11 !py-3.5 !rounded-2xl focus:!bg-white"
               />
             </div>
             <button type="button" onClick={goToCreatePost} className="btn-primary !py-3.5 !rounded-2xl whitespace-nowrap">
@@ -313,20 +313,30 @@ export const ResourceHubPage = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
         {/* Category tabs: scroll sideways on small screens */}
         <div className="-mx-4 px-4 sm:mx-0 sm:px-0 flex gap-2 overflow-x-auto sm:flex-wrap pb-1 [scrollbar-width:none]">
-          {TYPE_TABS.map(({ id, label }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setFilter('type', id)}
-              className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium border transition cursor-pointer ${
-                filters.type === id
-                  ? 'bg-slate-900 border-slate-900 text-white shadow-sm'
-                  : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+          {TYPE_TABS.map(({ id, label }) => {
+            const active = filters.type === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setFilter('type', id)}
+                className={`relative shrink-0 px-4 py-2 rounded-full text-sm font-medium border transition cursor-pointer ${
+                  active
+                    ? 'border-slate-900 text-white'
+                    : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="hub-type-pill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-full bg-slate-900 shadow-sm -z-10"
+                  />
+                )}
+                {label}
+              </button>
+            );
+          })}
         </div>
 
         {/* Filters: department > semester > subject depend on each other */}

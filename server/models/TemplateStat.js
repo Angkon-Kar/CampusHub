@@ -7,6 +7,7 @@ const templateStatSchema = new mongoose.Schema(
   {
     templateId: { type: Number, required: true, unique: true, min: 1, max: 22 },
     views: { type: Number, default: 0, min: 0 },
+    downloads: { type: Number, default: 0, min: 0 },
     lovedBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
   },
   { timestamps: true }

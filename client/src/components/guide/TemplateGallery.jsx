@@ -14,7 +14,7 @@ export const TemplateGallery = ({ locked, checking }) => {
   const [tab, setTab] = useState('ats');
   // undefined = still looking for the PDF file, null = file not found, string = the PDF url
   const [urls, setUrls] = useState({});
-  const { stats, lovedIds, trackView, toggleLove } = useTemplateStats();
+  const { stats, lovedIds, trackView, trackDownload, toggleLove } = useTemplateStats();
 
   useEffect(() => {
     let cancelled = false;
@@ -74,10 +74,17 @@ export const TemplateGallery = ({ locked, checking }) => {
               role="tab"
               aria-selected={tab === id}
               onClick={() => setTab(id)}
-              className={`px-4 sm:px-5 py-2 rounded-xl text-sm font-semibold transition cursor-pointer ${
-                tab === id ? 'bg-slate-900 text-white shadow-md' : 'text-slate-500 hover:text-slate-800'
+              className={`relative px-4 sm:px-5 py-2 rounded-xl text-sm font-semibold transition cursor-pointer ${
+                tab === id ? 'text-white' : 'text-slate-500 hover:text-slate-800'
               }`}
             >
+              {tab === id && (
+                <motion.span
+                  layoutId="cv-template-tab-pill"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className="absolute inset-0 rounded-xl bg-slate-900 shadow-md -z-10"
+                />
+              )}
               {label} ({counts[id]})
             </button>
           ))}
@@ -100,6 +107,7 @@ export const TemplateGallery = ({ locked, checking }) => {
             isLoved={lovedIds.includes(template.id)}
             onLove={toggleLove}
             onOpen={trackView}
+            onDownload={trackDownload}
           />
         ))}
       </div>
