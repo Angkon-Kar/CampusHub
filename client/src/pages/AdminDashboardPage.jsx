@@ -32,6 +32,7 @@ import {
   RefreshCw,
   Star,
   Tags,
+  FileText,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
@@ -43,6 +44,7 @@ import { scrollBehavior } from '../utils/scrollToTop';
 import { EmptyState } from '../components/EmptyState';
 import { ReviewQueue } from '../components/ReviewQueue';
 import { AdminTagsPanel } from '../components/AdminTagsPanel';
+import { AdminTemplatesPanel } from '../components/AdminTemplatesPanel';
 import { COLLEGE_FILTER_OPTIONS } from '../constants/campus';
 
 const SECTIONS = [
@@ -52,6 +54,7 @@ const SECTIONS = [
   { id: 'contributors', label: 'Top contributors', Icon: Trophy },
   { id: 'colleges', label: 'Colleges', Icon: Building2 },
   { id: 'tags', label: 'Tags', Icon: Tags },
+  { id: 'templates', label: 'CV Templates', Icon: FileText },
   { id: 'team', label: 'Team and roles', Icon: Users },
 ];
 
@@ -514,7 +517,7 @@ export const AdminDashboardPage = () => {
       {/* Content */}
       <div className="space-y-6 min-w-0">
         {/* Filters */}
-        <div className={`flex flex-col md:flex-row gap-3 md:items-center md:justify-between ${activeSection === 'tags' ? 'hidden' : ''}`}>
+        <div className={`flex flex-col md:flex-row gap-3 md:items-center md:justify-between ${activeSection === 'tags' || activeSection === 'templates' ? 'hidden' : ''}`}>
           <div className="flex w-full md:w-auto p-1 rounded-xl bg-slate-100 md:self-start">
             {TIMEFRAMES.map(({ id, label }) => (
               <button
@@ -916,6 +919,9 @@ export const AdminDashboardPage = () => {
 
           {/* TAGS */}
           {activeSection === 'tags' && <AdminTagsPanel />}
+
+          {/* CV TEMPLATES */}
+          {activeSection === 'templates' && <AdminTemplatesPanel />}
 
           {/* TEAM AND ROLES */}
           {activeSection === 'team' && (

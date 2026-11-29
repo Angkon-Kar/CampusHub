@@ -17,7 +17,7 @@ export const LayoutBadge = ({ ats }) => (
   </span>
 );
 
-export const TemplateCard = ({ template, index, url, isSignedIn, checking, views = 0, loves = 0, isLoved, onLove, onOpen }) => {
+export const TemplateCard = ({ template, index, url, isSignedIn, checking, views = 0, loves = 0, isLoved, onLove, onOpen, onDownload }) => {
   const { id, role, degree, ats, featured } = template;
   const { pathname } = useLocation();
 
@@ -99,7 +99,7 @@ export const TemplateCard = ({ template, index, url, isSignedIn, checking, views
               <Lock size={15} /> Sign in to download
             </Link>
           ) : url ? (
-            <a href={url} target="_blank" rel="noopener noreferrer" onClick={() => onOpen(id)} className="btn-primary w-full">
+            <a href={url} target="_blank" rel="noopener noreferrer" onClick={() => (onDownload || onOpen)(id)} className="btn-primary w-full">
               <ExternalLink size={15} /> Download or open
             </a>
           ) : (

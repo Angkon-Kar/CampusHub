@@ -1,8 +1,9 @@
 // server/routes/templateRoutes.js
-// Views and "love" reactions for the CV templates on /cv-guide (same idea as the resource cards).
-//   GET  /api/templates/stats       public. Guests get the counts. A logged-in user also gets lovedIds.
-//   POST /api/templates/:id/view    login needed. Counts one open or download.
-//   POST /api/templates/:id/love    login needed. Toggles the love reaction.
+// Views, downloads, and "love" reactions for the CV templates on /cv-guide (same idea as the resource cards).
+//   GET  /api/templates/stats          public. Guests get the counts. A logged-in user also gets lovedIds.
+//   POST /api/templates/:id/view       login needed. Counts one preview/open.
+//   POST /api/templates/:id/download   login needed. Counts one download (and increments views).
+//   POST /api/templates/:id/love       login needed. Toggles the love reaction.
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import admin from '../config/firebaseAdmin.js';
@@ -59,19 +60,21 @@ router.get('/stats', async (req, res) => {
           _id: 0,
           templateId: 1,
           views: { $ifNull: ['$views', 0] },
+          downloads: { $ifNull: ['$downloads', 0] },
           loves: { $size: { $ifNull: ['$lovedBy', []] } },
           lovedByMe: me ? { $in: [me._id, { $ifNull: ['$lovedBy', []] }] } : { $literal: false },
+          updatedAt: 1,
         },
       },
     ]);
 
     const stats = {};
-    for (let id = 1; id <= TEMPLATE_COUNT; id += 1) stats[id] = { views: 0, loves: 0 };
+    for (let id = 1; id <= TEMPLATE_COUNT; id += 1) stats[id] = { views: 0, downloads: 0, loves: 0 };
     const lovedIds = [];
 
-    rows.forEach(({ templateId, views, loves, lovedByMe }) => {
+    rows.forEach(({ templateId, views, downloads, loves, lovedByMe }) => {
       if (!stats[templateId]) return;
-      stats[templateId] = { views, loves };
+      stats[templateId] = { views, downloads, loves };
       if (lovedByMe) lovedIds.push(templateId);
     });
 
@@ -82,20 +85,33 @@ router.get('/stats', async (req, res) => {
   }
 });
 
-// 2. Count one view (the client calls this when a logged-in user opens or downloads a template)
+// 2. Count one view (called when a logged-in user previews/opens a template)
 router.post('/:id/view', verifyFirebaseToken, actionLimiter, async (req, res) => {
   const templateId = parseTemplateId(req.params.id);
   if (!templateId) return res.status(400).json({ success: false, message: 'Invalid template id!' });
 
   try {
     const doc = await upsertTemplate(templateId, { $inc: { views: 1 } });
-    return res.status(200).json({ success: true, views: doc.views });
+    return res.status(200).json({ success: true, views: doc.views, downloads: doc.downloads || 0 });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
 });
 
-// 3. Love react toggle (atomic: safe even if the user double-clicks)
+// 3. Count one download (increments both downloads and views)
+router.post('/:id/download', verifyFirebaseToken, actionLimiter, async (req, res) => {
+  const templateId = parseTemplateId(req.params.id);
+  if (!templateId) return res.status(400).json({ success: false, message: 'Invalid template id!' });
+
+  try {
+    const doc = await upsertTemplate(templateId, { $inc: { downloads: 1, views: 1 } });
+    return res.status(200).json({ success: true, views: doc.views, downloads: doc.downloads });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// 4. Love react toggle (atomic: safe even if the user double-clicks)
 router.post('/:id/love', verifyFirebaseToken, actionLimiter, async (req, res) => {
   const templateId = parseTemplateId(req.params.id);
   if (!templateId) return res.status(400).json({ success: false, message: 'Invalid template id!' });
