@@ -20,19 +20,6 @@ const router = express.Router();
 
 const escapeRegex = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const createSlug = (title) => {
-  const base = String(title || '')
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9\s-]/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 50);
-  const shortId = Math.random().toString(36).substring(2, 6);
-  return base ? `${base}-${shortId}` : `post-${shortId}`;
-};
-
 const SORT_OPTIONS = ['newest', 'loved', 'viewed'];
 const AUTHOR_FIELDS = 'fullName username college department badges avatarColor avatarUrl bio';
 // Exclude internal arrays and admin notes in DB queries; externalLink/unmaskedLink are stripped in toPublicPost after computing previewUrl
@@ -193,7 +180,6 @@ router.post(
 
       const newPost = await Post.create({
         ...values,
-        slug: createSlug(values.title),
         author: author._id,
         externalLink: originalLink,
         unmaskedLink,
@@ -344,11 +330,90 @@ router.get('/feed', optionalFirebaseToken, async (req, res) => {
   }
 });
 
-// 3. One post in full (GET /api/posts/:id). Supports both MongoDB _id and slug.
-// Approved posts are public. The author (and staff) can also open their own pending/declined posts.
+// 3a. Similar / related approved posts scored by subject, shared tags, department and type
+router.get('/:id/related', async (req, res) => {
+  const { id } = req.params;
+  if (!mongoose.isValidObjectId(id)) return res.status(400).json({ message: 'Invalid post id!' });
+
+  try {
+    const source = await Post.findById(id)
+      .select('type department subjectCode tags status')
+      .lean();
+    if (!source || source.status !== 'approved') {
+      return res.status(200).json({ success: true, posts: [] });
+    }
+
+    const orClauses = [];
+    if (source.subjectCode) orClauses.push({ subjectCode: source.subjectCode });
+    if (source.tags?.length) orClauses.push({ tags: { $in: source.tags } });
+    if (source.department && source.department !== 'General') {
+      orClauses.push({ department: source.department });
+    }
+    if (orClauses.length === 0) return res.status(200).json({ success: true, posts: [] });
+
+    const scoreParts = [];
+    if (source.subjectCode) {
+      scoreParts.push({ $cond: [{ $eq: ['$subjectCode', source.subjectCode] }, 6, 0] });
+    }
+    if (source.tags?.length) {
+      scoreParts.push({
+        $multiply: [
+          { $size: { $setIntersection: [{ $ifNull: ['$tags', []] }, source.tags] } },
+          3,
+        ],
+      });
+    }
+    if (source.department && source.department !== 'General') {
+      scoreParts.push({ $cond: [{ $eq: ['$department', source.department] }, 2, 0] });
+    }
+    scoreParts.push({ $cond: [{ $eq: ['$type', source.type] }, 1, 0] });
+
+    const rows = await Post.aggregate([
+      {
+        $match: {
+          _id: { $ne: new mongoose.Types.ObjectId(id) },
+          status: 'approved',
+          $or: orClauses,
+        },
+      },
+      {
+        $addFields: {
+          relevanceScore: { $add: scoreParts },
+          likesCount: { $size: { $ifNull: ['$lovedBy', []] } },
+        },
+      },
+      { $sort: { relevanceScore: -1, views: -1, createdAt: -1 } },
+      { $limit: 6 },
+      {
+        $project: {
+          title: 1,
+          type: 1,
+          college: 1,
+          department: 1,
+          semester: 1,
+          subjectCode: 1,
+          subjectName: 1,
+          tags: 1,
+          views: 1,
+          likesCount: 1,
+          author: 1,
+          createdAt: 1,
+        },
+      },
+    ]);
+
+    const populated = await Post.populate(rows, { path: 'author', select: 'fullName username avatarColor avatarUrl' });
+    res.status(200).json({ success: true, posts: populated });
+  } catch (err) {
+    sendServerError(res, err);
+  }
+});
+
+// 3. One post in full (GET /api/posts/:id). Approved posts are public.
+// The author (and staff) can also open their own pending/declined posts. Only the author receives the link.
 router.get('/:id', optionalFirebaseToken, async (req, res) => {
   const { id } = req.params;
-  const query = mongoose.isValidObjectId(id) ? { _id: id } : { slug: id };
+  if (!mongoose.isValidObjectId(id)) return res.status(400).json({ message: 'Invalid post id!' });
 
   try {
     const [viewer, catalog] = await Promise.all([
@@ -359,7 +424,7 @@ router.get('/:id', optionalFirebaseToken, async (req, res) => {
     ]);
     const viewerId = viewer?._id.toString() || null;
 
-    const post = await Post.findOne(query).select('-viewedBy').populate('author', AUTHOR_FIELDS).lean();
+    const post = await Post.findById(id).select('-viewedBy').populate('author', AUTHOR_FIELDS).lean();
     if (!post) return res.status(404).json({ message: 'Post not found!' });
 
     const isOwner = Boolean(viewerId) && post.author?._id.toString() === viewerId;
