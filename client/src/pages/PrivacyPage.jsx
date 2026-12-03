@@ -1,7 +1,6 @@
 // client/src/pages/PrivacyPage.jsx
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CONTACT_EMAIL } from '../constants/campus';
 
 const SECTIONS = [
   {
@@ -54,7 +53,7 @@ const SECTIONS = [
     title: 'Your choices',
     points: [
       'You can edit or delete your own posts at any time, and change your name, bio and avatar colour on your profile.',
-      `To delete your account or ask what we store about you, email ${CONTACT_EMAIL}.`,
+      'To delete your account or ask what we store about you, reach out through our Contact page.',
       'Moderators may remove posts that break the terms and conditions.',
     ],
   },
@@ -83,9 +82,9 @@ export const PrivacyPage = () => (
 
       <p className="mt-8 text-sm text-slate-500">
         Questions about this page? Write to{' '}
-        <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-indigo-600 underline">
-          {CONTACT_EMAIL}
-        </a>
+        <Link to="/contact" className="font-semibold text-indigo-600 underline">
+          Contact page
+        </Link>
         .
       </p>
 

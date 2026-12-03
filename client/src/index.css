@@ -128,7 +128,31 @@ body {
 .rich-content pre { background: #0f172a; color: #e2e8f0; padding: 0.9rem; border-radius: 0.75rem; overflow-x: auto; margin: 0.75rem 0; }
 .rich-content pre code { background: transparent; padding: 0; color: inherit; }
 
+
+/* Infinite 6-college logo carousel in Footer */
+.footer-marquee-mask {
+  mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent);
+}
+
+.footer-marquee-track {
+  animation: footerMarquee 18s linear infinite;
+}
+
+.footer-marquee-mask:hover .footer-marquee-track {
+  animation-play-state: paused;
+}
+
+@keyframes footerMarquee {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .footer-marquee-track {
+    animation: none;
+  }
+
   html {
     scroll-behavior: auto;
   }
