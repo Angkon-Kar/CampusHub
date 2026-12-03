@@ -14,6 +14,9 @@ import { Footer } from './components/Footer';
 import { ResourceHubPage } from './pages/ResourceHubPage';
 import { PostDetailPage } from './pages/PostDetailPage';
 import { AboutPage } from './pages/AboutPage';
+import { HowToUsePage } from './pages/HowToUsePage';
+import { FaqPage } from './pages/FaqPage';
+import { ContactPage } from './pages/ContactPage';
 import { PrivacyPage } from './pages/PrivacyPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
@@ -43,7 +46,7 @@ const CvGuidePage = lazy(() =>
 );
 
 const STAFF_ROLES = ['admin', 'moderator'];
-const ONBOARDING_ALLOWED_PATHS = ['/complete-profile', '/terms', '/privacy', '/cgpa', '/syllabus'];
+const ONBOARDING_ALLOWED_PATHS = ['/complete-profile', '/terms', '/privacy', '/cgpa', '/syllabus', '/how-to-use', '/faq', '/about', '/contact'];
 
 const FullPageLoader = () => <PageSkeleton />;
 
@@ -178,6 +181,9 @@ const App = () => (
               <Route path="/syllabus" element={<SyllabusPage />} />
               <Route path="/reviews" element={<ReviewsPage />} />
               <Route path="/about" element={<AboutPage />} />
+              <Route path="/how-to-use" element={<HowToUsePage />} />
+              <Route path="/faq" element={<FaqPage />} />
+              <Route path="/contact" element={<ContactPage />} />
               <Route
                 path="/admin"
                 element={

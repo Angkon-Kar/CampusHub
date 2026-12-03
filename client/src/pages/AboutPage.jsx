@@ -1,153 +1,177 @@
 // client/src/pages/AboutPage.jsx
+// Clean, dedicated About page (FAQ moved to its own /faq page).
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ChevronDown, Sparkles, ShieldCheck, UserCircle, Mail } from 'lucide-react';
-import { CONTACT_EMAIL, COLLEGES } from '../constants/campus';
+import {
+  Sparkles,
+  ShieldCheck,
+  UserCircle,
+  GraduationCap,
+  Building2,
+  Mail,
+  BookOpen,
+  HelpCircle,
+  ArrowRight,
+} from 'lucide-react';
+import { COLLEGES } from '../constants/campus';
+import { Seo } from '../components/Seo';
 
-const FAQS = [
+const PILLARS = [
   {
-    q: 'Is Campus Hub really free?',
-    a: 'Yes. Every resource, article and course shared here must be free for every student. Selling material or promoting paid courses is not allowed.',
+    title: '100% Free Forever',
+    text: 'No paywalls, no ads, and no paid course promotions. Every note, question paper, and tool is open to every student.',
+    Icon: Sparkles,
+    color: 'text-amber-600 bg-amber-50 border-amber-100',
   },
   {
-    q: 'Who can share a resource?',
-    a: 'Any student with an account. Email/password accounts must verify their email first. Every post is checked by a moderator before it goes live.',
+    title: 'Moderated & Safe Links',
+    text: 'Every shared link passes automated safety scanning and human moderator review before going live.',
+    Icon: ShieldCheck,
+    color: 'text-emerald-600 bg-emerald-50 border-emerald-100',
   },
   {
-    q: 'Why do I need to sign in to download?',
-    a: 'Browsing is open to everyone, but opening the shared drive links needs an account. This keeps the links safer and lets us count real views.',
+    title: 'Built Around Your Syllabus',
+    text: 'Resources are organized by college, department, semester, and official subject codes — alongside CGPA and CV tools.',
+    Icon: GraduationCap,
+    color: 'text-violet-600 bg-violet-50 border-violet-100',
   },
   {
-    q: 'My post was declined. What now?',
-    a: 'Open the "My post status" tab on your profile. You will see the moderator\'s feedback. Press "Edit and resubmit", fix the problem and send it again.',
-  },
-  {
-    q: 'A link is broken or unsafe. What should I do?',
-    a: 'Use the three-dot menu on the card (or the Report button on the post page). After several reports, a moderator reviews the post and the author is notified.',
-  },
-  {
-    q: 'Can I upload someone else\'s slides or books?',
-    a: 'Only with the teacher\'s or owner\'s permission, and never paid books or course material. Copyright owners can ask for removal at any time.',
-  },
-  {
-    q: 'How do I ask for something to be removed?',
-    a: null,
+    title: 'Your Student Portfolio',
+    text: 'Showcase your articles, projects, and earned contribution badges on your own public /username page.',
+    Icon: UserCircle,
+    color: 'text-indigo-600 bg-indigo-50 border-indigo-100',
   },
 ];
 
 export const AboutPage = () => (
-  <div className="max-w-4xl mx-auto px-4 sm:px-6 py-12 sm:py-16 relative">
-    {/* Subtle Background Glow Element */}
-    <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-2xl h-64 bg-indigo-500/5 blur-[100px] -z-10 rounded-full"></div>
+  <div className="relative overflow-hidden">
+    <Seo
+      title="About Campus Hub"
+      description={`Campus Hub is a 100% free student-built platform connecting ${COLLEGES.length} affiliated engineering colleges (${COLLEGES.join(', ')}) for notes, questions, projects, and career tools.`}
+      path="/about"
+    />
 
-    <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
-      
-      {/* Header Section */}
-      <div className="text-center mb-14">
-        <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-slate-900 to-slate-700">
-          About Campus Hub
-        </h1>
-        <p className="mt-4 text-base sm:text-lg text-slate-600 leading-relaxed max-w-2xl mx-auto">
-          Campus Hub is one free place where students share suggestions, previous questions, slides, articles, free courses and projects. Built by students, for students from <span className="font-semibold text-indigo-600">{COLLEGES.length}</span> affiliated engineering colleges ({COLLEGES.join(', ')}).
-        </p>
+    {/* Hero */}
+    <section className="relative border-b border-slate-200/70 bg-gradient-to-b from-white via-white to-indigo-50/40">
+      <div className="bg-dots absolute inset-0" aria-hidden="true" />
+      <div
+        className="animate-float-slow absolute -top-24 left-1/2 w-[36rem] h-[18rem] rounded-full bg-gradient-to-r from-indigo-200/40 via-violet-200/35 to-sky-200/35 blur-3xl pointer-events-none"
+        aria-hidden="true"
+      />
+
+      <div className="relative max-w-5xl mx-auto px-4 sm:px-6 pt-12 pb-12 sm:pt-18 sm:pb-16 text-center">
+        <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
+            Built by students, for students
+          </span>
+          <h1 className="mt-4 text-3xl sm:text-5xl font-extrabold tracking-tight text-slate-900 leading-tight">
+            One open hub for <span className="text-indigo-600">every engineering campus</span>
+          </h1>
+          <p className="mt-4 text-base sm:text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
+            Campus Hub brings together suggestions, previous questions, lecture slides, articles, free courses, and student projects across{' '}
+            <span className="font-semibold text-slate-900">{COLLEGES.length} affiliated engineering colleges</span> — without hunting through scattered groups.
+          </p>
+
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <Link to="/how-to-use" className="btn-primary">
+              <BookOpen size={15} /> How to use Campus Hub
+            </Link>
+            <Link to="/faq" className="btn-secondary">
+              <HelpCircle size={15} /> Read FAQ
+            </Link>
+          </div>
+        </motion.div>
       </div>
+    </section>
 
-      {/* Feature Cards Grid */}
-      <div className="grid sm:grid-cols-3 gap-6">
-        {[
-          { title: '100% Free', text: 'No fees, no paid material, no ads. Built for the students.', icon: Sparkles, color: 'text-amber-500', bg: 'bg-amber-500/10' },
-          { title: 'Reviewed', text: 'Every post is checked by a moderator and every link is scanned.', icon: ShieldCheck, color: 'text-emerald-500', bg: 'bg-emerald-500/10' },
-          { title: 'Your Portfolio', text: 'Your articles, projects and badges live on your own /username page.', icon: UserCircle, color: 'text-indigo-500', bg: 'bg-indigo-500/10' },
-        ].map((feature, idx) => (
-          <motion.div 
-            key={feature.title} 
-            initial={{ opacity: 0, y: 20 }} 
-            animate={{ opacity: 1, y: 0 }} 
-            transition={{ delay: 0.1 + idx * 0.1 }}
-            whileHover={{ y: -5 }}
-            className="card p-6 bg-white/60 backdrop-blur-sm border border-slate-200/60 hover:shadow-xl hover:shadow-indigo-500/5 transition-all duration-300 rounded-2xl"
-          >
-            <div className={`w-12 h-12 rounded-xl flex items-center justify-center mb-4 ${feature.bg}`}>
-              <feature.icon size={24} className={feature.color} />
-            </div>
-            <p className="font-bold text-slate-900 text-lg">{feature.title}</p>
-            <p className="mt-2 text-sm text-slate-500 leading-relaxed">{feature.text}</p>
-          </motion.div>
-        ))}
-      </div>
-
-      {/* FAQ Section */}
-      <section id="faq" className="mt-20 scroll-mt-24">
-        <div className="text-center mb-8">
-          <h2 className="text-2xl sm:text-3xl font-bold text-slate-900">Frequently Asked Questions</h2>
-          <p className="text-slate-500 mt-2">Everything you need to know about the platform.</p>
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-12 space-y-14">
+      {/* Core Pillars */}
+      <section className="space-y-6">
+        <div className="text-center max-w-2xl mx-auto">
+          <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">Why we built it</h2>
+          <p className="mt-2 text-sm sm:text-base text-slate-500">
+            Good study materials disappear fast in chat threads. Campus Hub keeps them structured, searchable, and safe.
+          </p>
         </div>
-        
-        <div className="mt-6 space-y-4 max-w-3xl mx-auto">
-          {FAQS.map(({ q, a }, idx) => (
-            <motion.details 
-              key={q} 
-              initial={{ opacity: 0, y: 10 }}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+          {PILLARS.map(({ title, text, Icon, color }, idx) => (
+            <motion.div
+              key={title}
+              initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.2 + idx * 0.05 }}
-              className="card group px-6 py-5 bg-white border border-slate-200 rounded-2xl open:shadow-lg open:shadow-indigo-500/5 transition-all duration-300"
+              transition={{ duration: 0.35, delay: idx * 0.06 }}
+              className="card card-hover p-6 flex items-start gap-4"
             >
-              <summary className="flex items-center justify-between gap-4 cursor-pointer list-none font-semibold text-slate-800 [&::-webkit-details-marker]:hidden hover:text-indigo-600 transition-colors">
-                {q}
-                <ChevronDown size={18} className="shrink-0 text-slate-400 transition-transform duration-300 group-open:rotate-180 group-open:text-indigo-600" />
-              </summary>
-              <div className="mt-4 pt-4 border-t border-slate-100">
-                <p className="text-sm leading-relaxed text-slate-600">
-                  {a ?? (
-                    <>
-                      Email{' '}
-                      <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-indigo-600 hover:text-indigo-700 underline underline-offset-2 transition-colors">
-                        {CONTACT_EMAIL}
-                      </a>{' '}
-                      with the link to the post and a short explanation. Copyright takedown requests are handled first.
-                    </>
-                  )}
-                </p>
+              <span className={`grid place-items-center w-12 h-12 rounded-2xl border shrink-0 ${color}`}>
+                <Icon size={22} />
+              </span>
+              <div className="space-y-1.5">
+                <h3 className="font-bold text-slate-900 text-lg">{title}</h3>
+                <p className="text-sm text-slate-600 leading-relaxed">{text}</p>
               </div>
-            </motion.details>
+            </motion.div>
           ))}
         </div>
       </section>
 
-      {/* Contact Section */}
-      <motion.section 
-        initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.6 }}
-        id="contact" 
-        className="mt-16 bg-gradient-to-br from-indigo-50 to-blue-50/50 border border-indigo-100 p-8 rounded-3xl text-center max-w-3xl mx-auto"
-      >
-        <div className="inline-flex items-center justify-center w-12 h-12 bg-indigo-100 rounded-full mb-4">
-          <Mail size={24} className="text-indigo-600" />
+      {/* Colleges Strip */}
+      <section className="card p-6 sm:p-8 space-y-4">
+        <div className="flex items-center gap-2.5">
+          <span className="grid place-items-center w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
+            <Building2 size={18} />
+          </span>
+          <div>
+            <h2 className="text-lg font-extrabold text-slate-900">Connected Campuses ({COLLEGES.length})</h2>
+            <p className="text-xs sm:text-sm text-slate-500">Click any college to browse resources shared by its students.</p>
+          </div>
         </div>
-        <h2 className="text-xl font-bold text-slate-900">Still have questions?</h2>
-        <p className="mt-2 text-sm text-slate-600 leading-relaxed mb-6">
-          Questions, feedback or a copyright takedown request? We are always here to help.
-        </p>
-        <a href={`mailto:${CONTACT_EMAIL}`} className="btn-primary inline-flex shadow-md hover:-translate-y-1 transition-transform duration-300">
-          Contact Support
-        </a>
-      </motion.section>
 
-      {/* Footer Links */}
-      <motion.div 
-        initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.7 }}
-        className="mt-12 flex flex-wrap justify-center gap-4"
+        <div className="flex flex-wrap gap-2.5 pt-1">
+          {COLLEGES.map((college) => (
+            <Link
+              key={college}
+              to={`/?college=${encodeURIComponent(college)}`}
+              className="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-50 text-slate-700 border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition"
+            >
+              {college}
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* Contact & Legal Links */}
+      <section
+        id="contact"
+        className="rounded-3xl border border-indigo-100 bg-gradient-to-br from-indigo-50/80 via-white to-blue-50/60 p-8 text-center space-y-4"
       >
-        <Link to="/register" className="btn-primary shadow-md hover:-translate-y-1 transition-transform">
-          Create an account
-        </Link>
-        <Link to="/terms" className="btn-secondary bg-white hover:bg-slate-50 transition-colors">
-          Terms and conditions
-        </Link>
-        <Link to="/privacy" className="btn-secondary bg-white hover:bg-slate-50 transition-colors">
-          Privacy policy
-        </Link>
-      </motion.div>
-
-    </motion.div>
+        <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-indigo-100 text-indigo-600">
+          <Mail size={22} />
+        </div>
+        <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">Get in touch</h2>
+        <p className="text-sm text-slate-600 max-w-lg mx-auto leading-relaxed">
+          Have feedback, want to collaborate as a campus moderator, or need to submit a copyright takedown request? Reach out anytime.
+        </p>
+        <div className="flex flex-wrap justify-center gap-3 pt-2">
+          <Link to="/contact" className="btn-primary">
+            <Mail size={15} /> Contact Us
+          </Link>
+          <Link to="/register" className="btn-secondary">
+            Create an account <ArrowRight size={15} />
+          </Link>
+        </div>
+        <div className="pt-4 flex flex-wrap justify-center gap-5 text-xs font-medium text-slate-500">
+          <Link to="/terms" className="hover:text-indigo-600 underline underline-offset-2">
+            Terms &amp; Conditions
+          </Link>
+          <Link to="/privacy" className="hover:text-indigo-600 underline underline-offset-2">
+            Privacy Policy
+          </Link>
+          <Link to="/faq" className="hover:text-indigo-600 underline underline-offset-2">
+            FAQ
+          </Link>
+        </div>
+      </section>
+    </div>
   </div>
 );
