@@ -1,11 +1,13 @@
 // client/src/components/PostCard.jsx
+// Strict uniform-height card: plain-text 2-line preview, max 3 visible tags (+N chip), bottom-pinned actions.
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Heart, Eye, MoreVertical, Flag, Lock, ExternalLink, Clock, Share2 } from 'lucide-react';
+import { Heart, Eye, MoreVertical, Flag, Lock, ExternalLink, Clock, Share2, Bookmark } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { sanitizeHtml } from '../utils/sanitize';
+import { stripHtml } from '../utils/sanitize';
 import { estimateReadTime } from '../utils/readTime';
+import { getPostPath } from '../utils/postUrl';
 import { Avatar } from './Avatar';
 
 const TYPE_STYLES = {
@@ -15,13 +17,17 @@ const TYPE_STYLES = {
   project: { label: 'Project', style: 'bg-amber-50 text-amber-700' },
 };
 
+const MAX_VISIBLE_TAGS = 3;
+
 export const PostCard = ({
   post,
   index = 0,
   isSignedIn,
   isLoved,
+  isBookmarked,
   onOpen,
   onLove,
+  onBookmark,
   onReport,
   onTagClick,
   activeTags = [],
@@ -38,7 +44,7 @@ export const PostCard = ({
     semester,
     subjectCode,
     subjectName,
-    tags,
+    tags = [],
     views,
     likesCount,
     author,
@@ -47,7 +53,6 @@ export const PostCard = ({
   const menuRef = useRef(null);
   const menuButtonRef = useRef(null);
 
-  // Close the 3-dot menu on outside click (this also closes it when another card's menu opens) or Escape
   useEffect(() => {
     if (!menuOpen) return;
 
@@ -63,7 +68,6 @@ export const PostCard = ({
 
     document.addEventListener('pointerdown', handlePointer);
     document.addEventListener('keydown', handleKey);
-    // Keyboard users land on the first menu item
     menuRef.current?.querySelector('[role="menuitem"]')?.focus();
 
     return () => {
@@ -72,9 +76,11 @@ export const PostCard = ({
     };
   }, [menuOpen]);
 
+  const postPath = getPostPath({ _id, title });
+
   const handleShare = async () => {
     setMenuOpen(false);
-    const shareUrl = `${window.location.origin}/post/${_id}`;
+    const shareUrl = `${window.location.origin}${postPath}`;
 
     if (navigator.share) {
       try {
@@ -94,36 +100,38 @@ export const PostCard = ({
   };
 
   const { label, style } = TYPE_STYLES[type] || { label: type, style: 'bg-slate-100 text-slate-700' };
-
-  // Realistic reading time for technical/bilingual posts (Long read badge only for 2+ min)
+  const plainPreview = stripHtml(content).replace(/\s+/g, ' ').trim();
   const { minutes: readMinutes, isTruncated, isLongRead } = estimateReadTime(content);
+
+  const visibleTags = tags.slice(0, MAX_VISIBLE_TAGS);
+  const extraTags = tags.slice(MAX_VISIBLE_TAGS);
 
   return (
     <motion.article
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, delay: Math.min(index % 12, 8) * 0.04 }}
-      className="group card card-hover relative p-5 flex flex-col justify-between gap-4"
+      transition={{ duration: 0.32, delay: Math.min(index % 12, 8) * 0.035 }}
+      className="group card card-hover relative h-full p-5 flex flex-col justify-between gap-4"
     >
-      {/* Accent line that slides in on hover */}
+      {/* Top hover accent line */}
       <span className="pointer-events-none absolute inset-x-0 top-0 h-0.5 rounded-t-2xl origin-left scale-x-0 bg-gradient-to-r from-indigo-500 to-violet-500 transition-transform duration-500 group-hover:scale-x-100" />
 
-      <div className="space-y-3">
+      <div className="space-y-2.5 min-w-0">
+        {/* Badges + 3-dot menu */}
         <div className="flex justify-between items-start gap-2">
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
             <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${style}`}>{label}</span>
-            <span className="chip">
+            <span className="chip truncate max-w-[11rem]">
               {college} &middot; {department}
               {semester ? <> &middot; Sem {semester}</> : session && session !== 'General' ? <> &middot; {session}</> : null}
             </span>
             {isLongRead && (
               <span className="chip bg-amber-50 text-amber-700">
-                <Clock size={11} /> Long read &middot; {readMinutes} min
+                <Clock size={11} /> {readMinutes} min
               </span>
             )}
           </div>
 
-          {/* 3-dot menu */}
           <div ref={menuRef} className="relative shrink-0">
             <button
               ref={menuButtonRef}
@@ -132,93 +140,110 @@ export const PostCard = ({
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((open) => !open)}
-              className="p-2.5 -mr-2.5 -mt-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition cursor-pointer"
+              className="p-2 -mr-2 -mt-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition cursor-pointer"
             >
               <MoreVertical size={16} />
             </button>
             <AnimatePresence>
-            {menuOpen && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95, y: -4 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: -4 }}
-                transition={{ duration: 0.14, ease: 'easeOut' }}
-                role="menu"
-                aria-label="Post options"
-                className="absolute right-0 mt-1 w-48 bg-white/95 backdrop-blur-lg border border-slate-200 rounded-xl shadow-xl shadow-slate-900/10 p-1.5 z-20 origin-top-right"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={handleShare}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 focus:bg-slate-50 focus:outline-none rounded-lg cursor-pointer"
+              {menuOpen && (
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.95, y: -4 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.95, y: -4 }}
+                  transition={{ duration: 0.14, ease: 'easeOut' }}
+                  role="menu"
+                  aria-label="Post options"
+                  className="absolute right-0 mt-1 w-48 bg-white/95 backdrop-blur-lg border border-slate-200 rounded-xl shadow-xl shadow-slate-900/10 p-1.5 z-20 origin-top-right"
                 >
-                  <Share2 size={14} /> Share post
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onReport({ _id, title });
-                  }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-sm text-rose-600 hover:bg-rose-50 focus:bg-rose-50 focus:outline-none rounded-lg cursor-pointer"
-                >
-                  <Flag size={14} /> Report this link
-                </button>
-              </motion.div>
-            )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleShare}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 focus:bg-slate-50 focus:outline-none rounded-lg cursor-pointer"
+                  >
+                    <Share2 size={14} /> Share post
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onReport({ _id, title });
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-sm text-rose-600 hover:bg-rose-50 focus:bg-rose-50 focus:outline-none rounded-lg cursor-pointer"
+                  >
+                    <Flag size={14} /> Report this link
+                  </button>
+                </motion.div>
+              )}
             </AnimatePresence>
           </div>
         </div>
 
+        {/* Title (max 2 lines) */}
         <h3 className="font-bold text-base text-slate-900 leading-snug line-clamp-2 transition-colors group-hover:text-indigo-700">
-          <Link to={`/post/${_id}`} className="focus-visible:outline-none focus-visible:underline">
+          <Link to={postPath} className="focus-visible:outline-none focus-visible:underline">
             {title}
           </Link>
         </h3>
 
+        {/* Optional Subject Line */}
         {subjectCode && (
-          <p className="-mt-1 text-xs font-medium text-slate-500 line-clamp-1">
+          <p className="text-xs font-medium text-indigo-600/80 line-clamp-1">
             {subjectCode} &middot; {subjectName}
           </p>
         )}
 
-        <div
+        {/* Strict 2-line plain-text preview for uniform card height */}
+        <p
           style={{ fontFamily: `'${fontFamily}', sans-serif` }}
-          className="rich-content text-sm text-slate-600 line-clamp-4 leading-relaxed"
-          dangerouslySetInnerHTML={{ __html: sanitizeHtml(content) }}
-        />
+          className="text-sm text-slate-600 line-clamp-2 leading-relaxed min-h-[2.625rem]"
+        >
+          {plainPreview || 'Open this post to view the full details and attached resource.'}
+        </p>
 
-        {isTruncated && (
-          <Link to={`/post/${_id}`} className="inline-block py-2 -my-1.5 text-sm font-medium text-indigo-600 hover:text-indigo-700">
-            Read the full post &rarr;
-          </Link>
-        )}
-
-        {tags?.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {tags.map((tag) => (
+        {/* Compact single-row tags (max 3 + overflow badge) & read-more link */}
+        <div className="flex items-center justify-between gap-2 pt-0.5 min-h-[1.75rem]">
+          <div className="flex items-center gap-1.5 overflow-hidden">
+            {visibleTags.map((tag) => (
               <button
                 key={tag}
                 type="button"
                 onClick={() => onTagClick(tag)}
-                className={`text-xs px-2.5 py-1.5 rounded-md transition cursor-pointer ${
+                className={`shrink-0 text-xs px-2 py-0.5 rounded-md transition cursor-pointer ${
                   activeTags.includes(tag)
                     ? 'bg-indigo-600 text-white'
-                    : 'text-indigo-600 bg-indigo-50/70 hover:bg-indigo-100'
+                    : 'text-indigo-600 bg-indigo-50/80 hover:bg-indigo-100'
                 }`}
               >
                 #{tag}
               </button>
             ))}
+            {extraTags.length > 0 && (
+              <span
+                title={extraTags.map((t) => `#${t}`).join(', ')}
+                className="shrink-0 text-[11px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md"
+              >
+                +{extraTags.length}
+              </span>
+            )}
           </div>
-        )}
+
+          {isTruncated && (
+            <Link
+              to={postPath}
+              className="shrink-0 text-xs font-semibold text-indigo-600 hover:text-indigo-700 whitespace-nowrap"
+            >
+              Read more &rarr;
+            </Link>
+          )}
+        </div>
       </div>
 
-      <div className="space-y-3 pt-4 border-t border-slate-100">
+      {/* Bottom-pinned Author + Stats + Action */}
+      <div className="mt-auto space-y-3 pt-3.5 border-t border-slate-100">
         <div className="flex justify-between items-center text-sm text-slate-500">
-          <Link to={`/${author?.username}`} className="inline-flex items-center gap-2 py-2 -my-2 font-medium hover:text-indigo-600 transition min-w-0">
+          <Link to={`/${author?.username}`} className="inline-flex items-center gap-2 py-1 -my-1 font-medium hover:text-indigo-600 transition min-w-0">
             <Avatar user={author} className="w-6 h-6" textClass="text-[11px]" />
             <span className="truncate">@{author?.username}</span>
           </Link>
@@ -238,6 +263,21 @@ export const PostCard = ({
             >
               <Heart size={15} className={isLoved ? 'fill-rose-500' : ''} /> {likesCount}
             </motion.button>
+            {onBookmark && (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 1.3 }}
+                onClick={() => onBookmark(_id)}
+                aria-label={isBookmarked ? 'Remove from bookmarks' : 'Save this post'}
+                aria-pressed={Boolean(isBookmarked)}
+                title={isBookmarked ? 'Saved' : 'Save post'}
+                className={`flex items-center p-2 -m-2 transition cursor-pointer ${
+                  isBookmarked ? 'text-indigo-600' : 'text-slate-400 hover:text-indigo-600'
+                }`}
+              >
+                <Bookmark size={15} className={isBookmarked ? 'fill-indigo-600' : ''} />
+              </motion.button>
+            )}
           </div>
         </div>
 

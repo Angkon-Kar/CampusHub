@@ -9,6 +9,17 @@
       "destination": "https://campushub-w990.onrender.com/robots.txt"
     },
     {
+      "source": "/post/:id",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(facebookexternalhit|Facebot|WhatsApp|Twitterbot|LinkedInBot|TelegramBot|Discordbot|Slackbot).*"
+        }
+      ],
+      "destination": "/api/og?post=:id"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

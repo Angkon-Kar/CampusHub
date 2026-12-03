@@ -42,16 +42,18 @@ const toPlainText = (html) => sanitizeHtml(html, { allowedTags: [], allowedAttri
 // Public shape of a post. Signed-in viewers get previewUrl + lovedByMe/isLoved; guests only get hasPreview.
 // Download links, reporter ids and admin notes are never sent here.
 const toPublicPost =
-  (viewerId, hiddenTags = new Set()) =>
+  (viewerId, hiddenTags = new Set(), bookmarkSet = new Set()) =>
   ({ externalLink, unmaskedLink, reports, adminComment, aiSafetyNote, viewedBy, lovedBy = [], tags = [], ...rest }) => {
     const previewUrl = getPreviewUrl(unmaskedLink || externalLink);
     const loved = Boolean(viewerId) && lovedBy.some((id) => id.toString() === viewerId);
+    const bookmarked = Boolean(viewerId) && bookmarkSet.has(rest._id?.toString());
     return {
       ...rest,
       tags: tags.filter((tag) => !hiddenTags.has(tag)),
       likesCount: lovedBy.length,
       lovedByMe: loved,
       isLoved: loved,
+      isBookmarked: bookmarked,
       hasPreview: Boolean(previewUrl),
       previewUrl: viewerId ? previewUrl : null,
       isLinkLocked: !viewerId,
@@ -257,7 +259,7 @@ router.get('/feed', optionalFirebaseToken, async (req, res) => {
 
     const [viewer, catalog] = await Promise.all([
       req.firebaseUser
-        ? User.findOne({ firebaseUid: req.firebaseUser.uid }).select('_id').lean()
+        ? User.findOne({ firebaseUid: req.firebaseUser.uid }).select('_id bookmarks').lean()
         : Promise.resolve(null),
       loadCatalog(),
     ]);
@@ -313,7 +315,8 @@ router.get('/feed', optionalFirebaseToken, async (req, res) => {
       .slice(0, 20)
       .map(({ _id, count }) => ({ slug: _id, label: catalog.bySlug.get(_id)?.label || _id, count }));
 
-    const publicSafePosts = posts.map(toPublicPost(viewerId, catalog.hidden));
+    const bookmarkSet = new Set((viewer?.bookmarks || []).map((id) => id.toString()));
+    const publicSafePosts = posts.map(toPublicPost(viewerId, catalog.hidden, bookmarkSet));
     const totalPages = Math.max(1, Math.ceil(totalPosts / safeLimit));
 
     res.status(200).json({
@@ -325,6 +328,35 @@ router.get('/feed', optionalFirebaseToken, async (req, res) => {
       totalPosts,
       hasMore: safePage < totalPages,
     });
+  } catch (err) {
+    sendServerError(res, err);
+  }
+});
+
+// 2b. Get all bookmarked posts for the signed-in user (must stay above /:id)
+router.get('/bookmarks/me', verifyFirebaseToken, async (req, res) => {
+  try {
+    const [user, catalog] = await Promise.all([
+      User.findOne({ firebaseUid: req.firebaseUser.uid }).select('_id bookmarks').lean(),
+      loadCatalog(),
+    ]);
+    if (!user) return res.status(404).json({ message: 'User profile not found!' });
+
+    const bookmarkIds = user.bookmarks || [];
+    if (bookmarkIds.length === 0) {
+      return res.status(200).json({ success: true, posts: [] });
+    }
+
+    const posts = await Post.find({ _id: { $in: bookmarkIds }, status: 'approved' })
+      .select(PUBLIC_EXCLUDE)
+      .populate('author', AUTHOR_FIELDS)
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const bookmarkSet = new Set(bookmarkIds.map((bid) => bid.toString()));
+    const publicSafePosts = posts.map(toPublicPost(user._id.toString(), catalog.hidden, bookmarkSet));
+
+    res.status(200).json({ success: true, posts: publicSafePosts });
   } catch (err) {
     sendServerError(res, err);
   }
@@ -418,7 +450,7 @@ router.get('/:id', optionalFirebaseToken, async (req, res) => {
   try {
     const [viewer, catalog] = await Promise.all([
       req.firebaseUser
-        ? User.findOne({ firebaseUid: req.firebaseUser.uid }).select('_id role').lean()
+        ? User.findOne({ firebaseUid: req.firebaseUser.uid }).select('_id role bookmarks').lean()
         : Promise.resolve(null),
       loadCatalog(),
     ]);
@@ -435,7 +467,8 @@ router.get('/:id', optionalFirebaseToken, async (req, res) => {
       return res.status(404).json({ message: 'Post not found or still under review!' });
     }
 
-    const publicPost = toPublicPost(viewerId, catalog.hidden)(post);
+    const bookmarkSet = new Set((viewer?.bookmarks || []).map((bid) => bid.toString()));
+    const publicPost = toPublicPost(viewerId, catalog.hidden, bookmarkSet)(post);
     res.status(200).json({
       success: true,
       post: isOwner
@@ -522,6 +555,7 @@ router.delete('/:id', verifyFirebaseToken, async (req, res) => {
 
     await Post.deleteOne({ _id: id });
     await Notification.deleteMany({ post: id });
+    await User.updateMany({ bookmarks: id }, { $pull: { bookmarks: id } });
 
     res.status(200).json({ success: true, message: 'Post deleted.' });
   } catch (err) {
@@ -602,6 +636,40 @@ router.post('/:id/love', verifyFirebaseToken, async (req, res) => {
     if (!loved) return res.status(404).json({ message: 'Post not found!' });
 
     res.status(200).json({ success: true, loved: true, likesCount: loved.lovedBy.length });
+  } catch (err) {
+    sendServerError(res, err);
+  }
+});
+
+// 7b. Toggle bookmark (save/unsave post)
+router.post('/:id/bookmark', verifyFirebaseToken, async (req, res) => {
+  const { id } = req.params;
+  const { uid } = req.firebaseUser;
+  if (!mongoose.isValidObjectId(id)) return res.status(400).json({ message: 'Invalid post id!' });
+
+  try {
+    const postExists = await Post.exists({ _id: id, status: 'approved' });
+    if (!postExists) return res.status(404).json({ message: 'Post not found or not live!' });
+
+    const removed = await User.findOneAndUpdate(
+      { firebaseUid: uid, bookmarks: id },
+      { $pull: { bookmarks: id } },
+      { new: true }
+    ).select('_id');
+
+    if (removed) {
+      return res.status(200).json({ success: true, bookmarked: false, message: 'Removed from saved posts.' });
+    }
+
+    const added = await User.findOneAndUpdate(
+      { firebaseUid: uid },
+      { $addToSet: { bookmarks: id } },
+      { new: true }
+    ).select('_id');
+
+    if (!added) return res.status(404).json({ message: 'User profile not found!' });
+
+    res.status(200).json({ success: true, bookmarked: true, message: 'Post saved to bookmarks!' });
   } catch (err) {
     sendServerError(res, err);
   }

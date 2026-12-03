@@ -310,6 +310,7 @@ router.delete('/posts/:id', verifyFirebaseToken, requireRole(['admin', 'moderato
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid post id!' });
     const deleted = await Post.findByIdAndDelete(req.params.id);
+    await User.updateMany({ bookmarks: req.params.id }, { $pull: { bookmarks: req.params.id } });
     if (!deleted) return res.status(404).json({ message: 'Post not found!' });
     res.status(200).json({ success: true, message: 'Post permanently deleted!' });
   } catch (error) {
