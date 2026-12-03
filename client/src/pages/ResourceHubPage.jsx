@@ -22,8 +22,40 @@ import {
 import { getSubjectOptions, groupSubjectOptions, semesterText, SEMESTER_COUNT } from '../utils/subjects';
 import { MAX_TAGS_PER_POST } from '../utils/tags';
 
+const FEED_CACHE_KEY = 'campushub_home_feed_v1';
+const FEED_CACHE_MAX_AGE_MS = 15 * 60 * 1000; // 15 minutes
+
+const readCachedFeed = (expectedQuery) => {
+  try {
+    const raw = localStorage.getItem(FEED_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || parsed.query !== expectedQuery) return null;
+    if (Date.now() - parsed.savedAt > FEED_CACHE_MAX_AGE_MS) return null;
+    return parsed.data || null;
+  } catch {
+    return null;
+  }
+};
+
+const clearCachedFeed = () => {
+  try {
+    localStorage.removeItem(FEED_CACHE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+};
+
+const writeCachedFeed = (query, data) => {
+  try {
+    localStorage.setItem(FEED_CACHE_KEY, JSON.stringify({ query, savedAt: Date.now(), data }));
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+};
+
 const TYPE_TABS = [{ id: 'All', label: 'All' }, ...POST_TYPES];
-const PAGE_SIZE = 9;
+const PAGE_SIZE = 12;
 
 // Filters live in the page URL (?type=article&college=SIMT), so footer links, refresh and sharing all work
 // tag holds up to 5 tags separated by commas (?tag=dsa,midterm): a post must have all of them
@@ -119,13 +151,19 @@ export const ResourceHubPage = () => {
     [filters, debouncedSearch]
   );
 
-  // The feed remembers which query it belongs to, so "loading" is derived (no extra state)
-  const [feed, setFeed] = useState({ query: '', posts: [], popularTags: [], page: 1, hasMore: false, total: 0 });
+  // Instant first paint: hydrate from localStorage cache while fresh data loads in the background
+  const [feed, setFeed] = useState(() => {
+    const cached = readCachedFeed(query);
+    return cached
+      ? { query: `cached|${query}`, ...cached }
+      : { query: '', posts: [], popularTags: [], page: 1, hasMore: false, total: 0 };
+  });
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   // The feed belongs to one query AND one viewer, so hearts & previews refresh after login/logout
   const feedKey = `${firebaseUser?.uid || 'guest'}|${query}`;
-  const loading = authLoading || feed.query !== feedKey;
+  const isShowingCached = feed.query === `cached|${query}` && feed.posts.length > 0;
+  const loading = !isShowingCached && (authLoading || feed.query !== feedKey);
 
   const [reportTarget, setReportTarget] = useState(null);
 
@@ -141,7 +179,11 @@ export const ResourceHubPage = () => {
           `/api/posts/feed?${query}&page=1&limit=${PAGE_SIZE}`,
           { token }
         );
-        if (!cancelled) setFeed({ query: feedKey, posts, popularTags, page: 1, hasMore, total: totalPosts });
+        if (!cancelled) {
+          const fresh = { posts, popularTags, page: 1, hasMore, total: totalPosts };
+          setFeed({ query: feedKey, ...fresh });
+          if (!hasActiveFilters) writeCachedFeed(query, fresh);
+        }
       } catch (error) {
         if (cancelled) return;
         setFeed({ query: feedKey, posts: [], popularTags: [], page: 1, hasMore: false, total: 0 });
@@ -218,6 +260,20 @@ export const ResourceHubPage = () => {
       const { likesCount, loved } = await apiRequest(`/api/posts/${postId}/love`, { method: 'POST', token });
 
       updatePost(postId, (post) => ({ ...post, likesCount, lovedByMe: loved, isLoved: loved }));
+      clearCachedFeed();
+    } catch (error) {
+      toast.error(error.message);
+    }
+  };
+
+  const handleBookmark = async (postId) => {
+    if (!firebaseUser || !dbUser) return toast.error('Please sign in to save posts.');
+    try {
+      const token = await firebaseUser.getIdToken();
+      const { bookmarked, message } = await apiRequest(`/api/posts/${postId}/bookmark`, { method: 'POST', token });
+      updatePost(postId, (post) => ({ ...post, isBookmarked: bookmarked }));
+      clearCachedFeed();
+      toast.success(message);
     } catch (error) {
       toast.error(error.message);
     }
@@ -486,8 +542,10 @@ export const ResourceHubPage = () => {
                 index={index % PAGE_SIZE}
                 isSignedIn={Boolean(firebaseUser)}
                 isLoved={Boolean(post.lovedByMe || post.isLoved)}
+                isBookmarked={Boolean(post.isBookmarked)}
                 onOpen={handleDownloadOrOpen}
                 onLove={handleLoveReact}
+                onBookmark={handleBookmark}
                 onReport={openReport}
                 onTagClick={toggleTag}
                 activeTags={selectedTags}
