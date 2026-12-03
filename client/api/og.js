@@ -14,6 +14,21 @@ const DEFAULT_DESCRIPTION =
 const escapeHtml = (value = '') =>
   String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+const slugifyTitle = (title = '') =>
+  String(title)
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 60);
+
+const extractPostId = (raw = '') => {
+  const match = String(raw).trim().match(/([a-f0-9]{24})$/i);
+  return match ? match[1] : String(raw).trim();
+};
+
 const stripTags = (html = '') =>
   String(html).replace(/<\/(p|div|li|h2|h3|blockquote|pre)>/gi, ' ').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -47,11 +62,13 @@ export default async function handler(req, res) {
       path = `/${profile.username}`;
     }
   } else if (post) {
-    const data = await fetchJson(`/api/posts/${encodeURIComponent(String(post))}`);
+    const postId = extractPostId(post);
+    const data = await fetchJson(`/api/posts/${encodeURIComponent(postId)}`);
     if (data?.post) {
       title = `${data.post.title} | ${SITE_NAME}`;
       description = stripTags(data.post.content).slice(0, 200) || DEFAULT_DESCRIPTION;
-      path = `/post/${data.post._id}`;
+      const slug = slugifyTitle(data.post.title);
+      path = slug ? `/post/${slug}-${data.post._id}` : `/post/${data.post._id}`;
     }
   }
 

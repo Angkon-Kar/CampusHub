@@ -1,16 +1,26 @@
 // server/routes/seoRoutes.js
-// Serves /sitemap.xml and /robots.txt. On Vercel these two paths are rewritten to this server (see vercel.json).
+// Dynamically serves /sitemap.xml and /robots.txt (Vercel rewrites these two paths to this server).
 import express from 'express';
 import { Post, POST_TYPES } from '../models/Post.js';
 import { User, COLLEGES } from '../models/User.js';
 
 const router = express.Router();
 
-const CACHE_MS = 60 * 60 * 1000; // rebuild the sitemap at most once an hour
+const CACHE_MS = 60 * 60 * 1000; // rebuild at most once an hour
 const MAX_URLS = 45000; // Google limit is 50,000 per sitemap file
 let cache = { xml: '', builtAt: 0 };
 
 const getSiteUrl = () => (process.env.SITE_URL || process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/+$/, '');
+
+const slugifyTitle = (title = '') =>
+  String(title)
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 60);
 
 const escapeXml = (text) =>
   String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -30,9 +40,16 @@ const toEntry = ({ path, lastmod, changefreq, priority }) =>
 const buildSitemap = async () => {
   const staticEntries = [
     { path: '/', changefreq: 'daily', priority: '1.0' },
+    { path: '/cgpa', changefreq: 'monthly', priority: '0.9' },
+    { path: '/syllabus', changefreq: 'monthly', priority: '0.9' },
+    { path: '/cv-guide', changefreq: 'monthly', priority: '0.9' },
+    { path: '/resume-checker', changefreq: 'monthly', priority: '0.8' },
+    { path: '/reviews', changefreq: 'weekly', priority: '0.7' },
     { path: '/how-to-use', changefreq: 'monthly', priority: '0.8' },
     { path: '/faq', changefreq: 'monthly', priority: '0.7' },
     { path: '/about', changefreq: 'monthly', priority: '0.6' },
+    { path: '/contact', changefreq: 'monthly', priority: '0.6' },
+    { path: '/privacy', changefreq: 'yearly', priority: '0.3' },
     { path: '/terms', changefreq: 'yearly', priority: '0.3' },
     ...POST_TYPES.map((type) => ({ path: `/?type=${type}`, changefreq: 'daily', priority: '0.8' })),
     ...COLLEGES.map((college) => ({ path: `/?college=${college}`, changefreq: 'daily', priority: '0.7' })),
@@ -57,15 +74,19 @@ const buildSitemap = async () => {
   if (SITEMAP_POST_PATH?.includes(':id')) {
     const posts = await Post.find({ status: 'approved' })
       .sort({ updatedAt: -1 })
-      .select('_id updatedAt')
+      .select('_id title updatedAt')
       .limit(MAX_URLS)
       .lean();
-    postEntries = posts.map(({ _id, updatedAt }) => ({
-      path: SITEMAP_POST_PATH.replace(':id', String(_id)),
-      lastmod: updatedAt,
-      changefreq: 'monthly',
-      priority: '0.7',
-    }));
+    postEntries = posts.map(({ _id, title, updatedAt }) => {
+      const slug = slugifyTitle(title);
+      const token = slug ? `${slug}-${_id}` : String(_id);
+      return {
+        path: SITEMAP_POST_PATH.replace(':id', token),
+        lastmod: updatedAt,
+        changefreq: 'monthly',
+        priority: '0.7',
+      };
+    });
   }
 
   const entries = [...staticEntries, ...profileEntries, ...postEntries].slice(0, MAX_URLS);
