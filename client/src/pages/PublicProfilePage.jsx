@@ -24,6 +24,7 @@ import {
 import toast from 'react-hot-toast';
 import { apiRequest } from '../utils/apiClient';
 import { getSiteUrl } from '../utils/siteUrl';
+import { getPostPath } from '../utils/postUrl';
 import { Seo } from '../components/Seo';
 import { sanitizeHtml } from '../utils/sanitize';
 import { useAuth } from '../hooks/useAuth';
@@ -65,7 +66,7 @@ const PostCard = ({ _id, title, content, fontFamily, tags, views, likesCount, cr
   <article className="card card-hover p-5 flex flex-col justify-between gap-4">
     <div className="space-y-2.5">
       <h3 className="font-bold text-base text-slate-900 leading-snug">
-        <Link to={`/post/${_id}`} className="hover:text-indigo-700 transition">
+        <Link to={getPostPath({ _id, title })} className="hover:text-indigo-700 transition">
           {title}
         </Link>
       </h3>
@@ -104,6 +105,7 @@ export const PublicProfilePage = () => {
   // The result remembers which username it belongs to, so we can show loading without a sync setState
   const [result, setResult] = useState({ forUsername: '', data: null });
   const [mySubmissions, setMySubmissions] = useState(null); // null = still loading
+  const [savedPosts, setSavedPosts] = useState(null); // null = still loading
   // Opens on the tab passed by navigation (for example the status tab right after posting)
   const [selectedTab, setActiveTab] = useState(location.state?.tab || 'articles'); // articles | projects | resources | status | security
   const [isShareOpen, setIsShareOpen] = useState(false);
@@ -140,8 +142,29 @@ export const PublicProfilePage = () => {
         toast.error(error.message);
       }
     };
+    const fetchSaved = async () => {
+      try {
+        const token = await firebaseUser.getIdToken();
+        const { posts: bookmarked = [] } = await apiRequest('/api/posts/bookmarks/me', { token });
+        setSavedPosts(bookmarked);
+      } catch {
+        setSavedPosts([]);
+      }
+    };
     fetchSubmissions();
+    fetchSaved();
   }, [firebaseUser, isOwnProfile]);
+
+  const handleRemoveBookmark = async (postId) => {
+    try {
+      const token = await firebaseUser.getIdToken();
+      const { message } = await apiRequest(`/api/posts/${postId}/bookmark`, { method: 'POST', token });
+      setSavedPosts((prev) => (prev || []).filter(({ _id }) => _id !== postId));
+      toast.success(message);
+    } catch (error) {
+      toast.error(error.message);
+    }
+  };
 
   const handleDeletePost = async () => {
     try {
@@ -188,6 +211,7 @@ export const PublicProfilePage = () => {
   const { profile, achievements, posts } = profileData;
   const { isAchievementUnlocked, stats, unlockedBadges, lockedBadges } = achievements;
   const submissions = mySubmissions || [];
+  const bookmarkedList = savedPosts || [];
 
   // Requirement: Array method (.filter) to split posts by tab
   const articlePosts = posts.filter(({ type }) => type === 'article');
@@ -200,6 +224,7 @@ export const PublicProfilePage = () => {
     { id: 'resources', label: `Resources (${resourcePosts.length})`, Icon: BookOpen },
     ...(isOwnProfile
       ? [
+          { id: 'saved', label: `Saved (${bookmarkedList.length})`, Icon: Bookmark },
           { id: 'status', label: `My post status (${submissions.length})`, Icon: Clock },
           { id: 'settings', label: 'Edit profile', Icon: UserCog },
           { id: 'security', label: 'Security and email', Icon: Shield },
@@ -348,6 +373,63 @@ export const PublicProfilePage = () => {
         <ProfileSettingsTab profile={profile} onSaved={handleProfileSaved} />
       ) : activeTab === 'security' && isOwnProfile ? (
         <ProfileSecurityTab />
+      ) : activeTab === 'saved' && isOwnProfile ? (
+          <div className="space-y-4">
+            {savedPosts === null ? (
+              <div className="card p-8 text-center text-sm text-slate-400">Loading saved posts...</div>
+            ) : bookmarkedList.length === 0 ? (
+              <EmptyState
+                variant="posts"
+                title="No saved posts yet"
+                text="Tap the bookmark icon on any post to save it here for quick revision."
+              >
+                <Link to="/" className="btn-primary">
+                  Explore resources
+                </Link>
+              </EmptyState>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {bookmarkedList.map((post) => (
+                  <div key={post._id} className="card card-hover p-5 flex flex-col justify-between gap-3">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="chip">
+                          {post.college} &middot; {post.department}
+                          {post.semester ? ` · Sem ${post.semester}` : ''}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveBookmark(post._id)}
+                          aria-label="Remove from saved"
+                          className="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 transition cursor-pointer"
+                          title="Remove from saved"
+                        >
+                          <Bookmark size={15} className="fill-indigo-600" />
+                        </button>
+                      </div>
+                      <Link
+                        to={getPostPath(post)}
+                        className="block font-bold text-slate-900 hover:text-indigo-700 transition line-clamp-2"
+                      >
+                        {post.title}
+                      </Link>
+                      {post.subjectCode && (
+                        <p className="text-xs text-slate-500 line-clamp-1">
+                          {post.subjectCode} &middot; {post.subjectName}
+                        </p>
+                      )}
+                    </div>
+                    <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                      <span>@{post.author?.username}</span>
+                      <Link to={getPostPath(post)} className="font-semibold text-indigo-600 hover:text-indigo-700">
+                        Open post &rarr;
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
       ) : activeTab === 'status' && isOwnProfile ? (
         <section className="card p-6 space-y-4">
           <h3 className="text-base font-bold text-slate-900">Your uploads and their review status</h3>
@@ -396,7 +478,7 @@ export const PublicProfilePage = () => {
                       <Icon size={14} /> {label}
                     </span>
                     <div className="flex flex-wrap gap-2">
-                      <Link to={`/post/${_id}`} className="btn-secondary !py-1.5 !text-xs">
+                      <Link to={getPostPath({ _id, title })} className="btn-secondary !py-1.5 !text-xs">
                         View
                       </Link>
                       <Link to={`/post/${_id}/edit`} className="btn-secondary !py-1.5 !text-xs">

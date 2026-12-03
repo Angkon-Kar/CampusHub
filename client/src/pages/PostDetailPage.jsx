@@ -3,11 +3,12 @@
 import { useState, useEffect } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Heart, Eye, ExternalLink, Lock, Flag, Pencil, Trash2, Clock, Link2, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Heart, Eye, ExternalLink, Lock, Flag, Pencil, Trash2, Clock, Link2, AlertTriangle, Bookmark } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { apiRequest } from '../utils/apiClient';
 import { sanitizeHtml } from '../utils/sanitize';
 import { estimateReadTime } from '../utils/readTime';
+import { extractPostId, getPostPath } from '../utils/postUrl';
 import { useAuth } from '../hooks/useAuth';
 import { Modal } from '../components/Modal';
 import { Avatar } from '../components/Avatar';
@@ -24,7 +25,8 @@ const STATUS_NOTES = {
 };
 
 export const PostDetailPage = () => {
-  const { id } = useParams();
+  const { id: rawId } = useParams();
+  const id = extractPostId(rawId);
   const navigate = useNavigate();
   const { firebaseUser, dbUser, loading: authLoading } = useAuth();
 
@@ -148,6 +150,18 @@ export const PostDetailPage = () => {
     }
   };
 
+  const handleBookmark = async () => {
+    if (!firebaseUser || !dbUser) return toast.error('Please sign in to save posts.');
+    try {
+      const token = await firebaseUser.getIdToken();
+      const { bookmarked, message } = await apiRequest(`/api/posts/${id}/bookmark`, { method: 'POST', token });
+      updatePost({ isBookmarked: bookmarked });
+      toast.success(message);
+    } catch (error) {
+      toast.error(error.message);
+    }
+  };
+
   const handleReport = () => {
     if (!firebaseUser) {
       toast.error('Please sign in to report a link.');
@@ -158,7 +172,8 @@ export const PostDetailPage = () => {
 
   const handleCopyLink = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      const cleanUrl = post ? `${window.location.origin}${getPostPath(post)}` : window.location.href;
+      await navigator.clipboard.writeText(cleanUrl);
       toast.success('Link to this post copied.');
     } catch {
       toast.error('Could not copy the link. Copy it from the address bar instead.');
@@ -207,6 +222,7 @@ export const PostDetailPage = () => {
     views,
     likesCount,
     lovedByMe,
+    isBookmarked,
     author,
     createdAt,
     resourceCredit,
@@ -316,6 +332,19 @@ export const PostDetailPage = () => {
             >
               <Heart size={16} className={lovedByMe ? 'fill-rose-500' : ''} /> {likesCount}
             </button>
+            {status === 'approved' && (
+              <button
+                type="button"
+                onClick={handleBookmark}
+                aria-pressed={Boolean(isBookmarked)}
+                aria-label={isBookmarked ? 'Remove from bookmarks' : 'Save this post'}
+                className={`flex items-center gap-1.5 transition cursor-pointer ${
+                  isBookmarked ? 'text-indigo-600' : 'text-slate-400 hover:text-indigo-600'
+                }`}
+              >
+                <Bookmark size={16} className={isBookmarked ? 'fill-indigo-600' : ''} /> {isBookmarked ? 'Saved' : 'Save'}
+              </button>
+            )}
             <button type="button" onClick={handleCopyLink} className="flex items-center gap-1.5 text-slate-400 hover:text-indigo-600 transition cursor-pointer">
               <Link2 size={16} /> Copy link
             </button>
@@ -383,7 +412,7 @@ export const PostDetailPage = () => {
                     transition={{ duration: 0.25, delay: idx * 0.05 }}
                   >
                     <Link
-                      to={`/post/${item._id}`}
+                      to={getPostPath(item)}
                       className="group card card-hover h-full p-4 flex flex-col justify-between gap-3 block"
                     >
                       <div className="space-y-2">

@@ -13,6 +13,7 @@ export const RESERVED_USERNAMES = [
   'posts', 'post', 'resources', 'hub', 'campushub', 'dutechunit', 'null', 'undefined', 'static',
   'assets', 'favicon', 'terms', 'privacy', 'about', 'faq', 'contact', 'notifications', 'create-post',
   'complete-profile', 'edit-post', 'reviews', 'cgpa', 'syllabus', 'offline',
+  'cv-guide', 'how-to-use', 'resume-checker',
 ];
 
 const userSchema = new mongoose.Schema(
@@ -43,6 +44,7 @@ const userSchema = new mongoose.Schema(
       projectsCount: { type: Number, default: 0 },
     },
     badges: [{ type: String }],
+    bookmarks: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Post' }],
     bio: { type: String, default: '', trim: true, maxlength: 160 },
     avatarColor: { type: String, enum: AVATAR_COLORS, default: 'indigo' },
     // Google/GitHub profile photo (only https Google/GitHub addresses are ever stored)
