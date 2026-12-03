@@ -6,6 +6,7 @@ import {
   Share2,
   Award,
   BookOpen,
+  Bookmark,
   Code2,
   FolderGit2,
   Clock,
