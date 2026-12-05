@@ -3,7 +3,7 @@
 // College values must match the server's User.js enum.
 export const COLLEGES = ['SIMT', 'MEC', 'FEC', 'BEC', 'NITER', 'SHEC'];
 export const DEPARTMENTS = ['CSE', 'EEE', 'CE', 'ME'];
-export const SESSIONS = ['2020-21', '2021-22', '2022-23', '2023-24', '2024-25'];
+export const SESSIONS = ['2020-21', '2021-22', '2022-23', '2023-24', '2024-25', '2025-26', '2026-27', '2027-28', '2028-29', '2029-30'];
 
 // Filter dropdowns get an extra "All" option
 export const COLLEGE_FILTER_OPTIONS = ['All', ...COLLEGES];
