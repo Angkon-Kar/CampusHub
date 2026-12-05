@@ -4,7 +4,7 @@ import mongoose from 'mongoose';
 export const COLLEGES = ['SIMT', 'MEC', 'FEC', 'BEC', 'NITER', 'SHEC'];
 export const AVATAR_COLORS = ['indigo', 'violet', 'emerald', 'rose', 'amber', 'sky'];
 export const DEPARTMENTS = ['CSE', 'EEE', 'CE', 'ME'];
-export const SESSIONS = ['2020-21', '2021-22', '2022-23', '2023-24', '2024-25'];
+export const SESSIONS = ['2020-21', '2021-22', '2022-23', '2023-24', '2024-25', '2025-26', '2026-27', '2027-28', '2028-29', '2029-30'];
 
 // Usernames that would collide with frontend routes (/auth, /admin ...) or look official.
 export const RESERVED_USERNAMES = [
