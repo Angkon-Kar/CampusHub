@@ -20,6 +20,7 @@ import {
   Pencil,
   Trash2,
   UserCog,
+  Bookmark,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { apiRequest } from '../utils/apiClient';
@@ -446,7 +447,6 @@ export const PublicProfilePage = () => {
               </div>
             )}
           </div>
-      
       ) : activeTab === 'status' && isOwnProfile ? (
         <section className="card p-6 space-y-4">
           <h3 className="text-base font-bold text-slate-900">Your uploads and their review status</h3>
