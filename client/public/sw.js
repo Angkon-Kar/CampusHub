@@ -4,7 +4,7 @@
 // - API calls (your Render server) and other websites are never cached.
 // - Push notifications: displays incoming push alerts and opens/focuses the target URL on tap.
 // Change VERSION when you change this file, so old caches are cleaned up.
-const VERSION = 'v2';
+const VERSION = 'v3';
 const SHELL_CACHE = `campushub-shell-${VERSION}`;
 const ASSET_CACHE = `campushub-assets-${VERSION}`;
 const SHELL_URLS = ['/', '/offline.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
@@ -13,7 +13,15 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(SHELL_CACHE)
-      .then((cache) => cache.addAll(SHELL_URLS))
+      .then((cache) =>
+        Promise.allSettled(
+          SHELL_URLS.map((url) =>
+            fetch(url, { cache: 'reload' }).then((res) => {
+              if (res.ok) return cache.put(url, res);
+            })
+          )
+        )
+      )
       .then(() => self.skipWaiting())
   );
 });
@@ -89,8 +97,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
-      icon: '/pwa-192.png',
-      badge: '/pwa-192.png',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
       tag,
       renotify: Boolean(tag),
       data: { url },

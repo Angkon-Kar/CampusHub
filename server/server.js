@@ -27,11 +27,12 @@ dotenv.config();
 const numCPUs = os.cpus().length;
 const isProduction = process.env.NODE_ENV === 'production';
 
-// Cluster Mode: Production-e multiple CPU cores use kore high concurrency handle korbe
-if (cluster.isPrimary && isProduction && process.env.DISABLE_CLUSTER !== 'true') {
-  console.log(`🚀 Primary Process ${process.pid} is running. Forking ${numCPUs} workers...`);
+// Cluster Mode: Opt-in only (Render 512MB containers report host CPU cores and OOM if over-forked)
+const maxWorkers = Math.min(numCPUs, Math.max(1, Number(process.env.WEB_CONCURRENCY) || 2));
+if (cluster.isPrimary && isProduction && process.env.ENABLE_CLUSTER === 'true') {
+  console.log(`🚀 Primary Process ${process.pid} is running. Forking ${maxWorkers} workers...`);
 
-  for (let i = 0; i < numCPUs; i++) {
+  for (let i = 0; i < maxWorkers; i++) {
     cluster.fork();
   }
 
@@ -52,8 +53,8 @@ if (cluster.isPrimary && isProduction && process.env.DISABLE_CLUSTER !== 'true')
   app.use(helmet());
   app.use(compression());
   app.use(cors({ origin: CLIENT_URL, credentials: true }));
-  app.use(express.json({ limit: '5mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '5mb' }));
+  app.use(express.json({ limit: '1mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
   // Rate Limiting (Prevents DDoS & brute force)
   const apiLimiter = rateLimit({

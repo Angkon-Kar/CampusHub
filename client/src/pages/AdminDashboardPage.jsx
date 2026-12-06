@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   ResponsiveContainer,
+  AreaChart,
+  Area,
   BarChart,
   Bar,
   XAxis,
@@ -108,8 +110,8 @@ const fillTimeline = (rows = [], timeframe) => {
       ? date.toLocaleString('en', { weekday: 'short' })
       : `${date.getDate()}/${date.getMonth() + 1}`;
 
-    const { uploads = 0, approved = 0, declined = 0 } = byKey.get(key) || {};
-    return { key, label, uploads, approved, declined };
+    const { uploads = 0, signups = 0, approved = 0, declined = 0 } = byKey.get(key) || {};
+    return { key, label, uploads, signups, approved, declined };
   });
 };
 
@@ -218,7 +220,7 @@ const ReviewModal = ({ post, onClose, onReview }) => {
   );
 };
 
-const QueueMobileCard = ({ post, onApprove, onReview, onDelete }) => {
+const QueueMobileCard = ({ post, isAdmin, onApprove, onReview, onDelete }) => {
   const { title, type, status, author, college, department, createdAt, externalLink, unmaskedLink, reports = [] } = post;
   return (
     <div className="p-4 space-y-3">
@@ -258,9 +260,11 @@ const QueueMobileCard = ({ post, onApprove, onReview, onDelete }) => {
           <button type="button" onClick={onReview} className="p-2.5 rounded-lg text-slate-600 bg-slate-100 cursor-pointer" aria-label="Review">
             <MessageSquare size={16} />
           </button>
+          {isAdmin && (
           <button type="button" onClick={onDelete} className="p-2.5 rounded-lg text-rose-500 bg-rose-50 cursor-pointer" aria-label="Delete">
             <Trash2 size={16} />
           </button>
+          )}
         </div>
       </div>
     </div>
@@ -269,6 +273,7 @@ const QueueMobileCard = ({ post, onApprove, onReview, onDelete }) => {
 
 export const AdminDashboardPage = () => {
   const { firebaseUser, dbUser } = useAuth();
+  const isAdmin = dbUser?.role === 'admin';
   const isSuperAdmin = dbUser?.role === 'admin';
 
   const [activeSection, setActiveSection] = useState('overview');
@@ -289,6 +294,8 @@ export const AdminDashboardPage = () => {
   const [reviewTarget, setReviewTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [roleForm, setRoleForm] = useState({ username: '', newRole: 'moderator' });
+  const [banForm, setBanForm] = useState({ username: '', isBanned: true, reason: '' });
+  const [banSubmitting, setBanSubmitting] = useState(false);
 
   // Debounce the search box
   useEffect(() => {
@@ -440,6 +447,26 @@ export const AdminDashboardPage = () => {
     }
   };
 
+  const handleBanSubmit = async (e) => {
+    e.preventDefault();
+    const { username, isBanned, reason } = banForm;
+    setBanSubmitting(true);
+    try {
+      const token = await firebaseUser.getIdToken();
+      const { message } = await apiRequest('/api/admin/users/ban', {
+        method: 'PUT',
+        token,
+        body: { username, isBanned, reason },
+      });
+      toast.success(message);
+      setBanForm({ username: '', isBanned: true, reason: '' });
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setBanSubmitting(false);
+    }
+  };
+
   if (!data) {
     if (loading) return <DashboardSkeleton />;
     return (
@@ -481,7 +508,7 @@ export const AdminDashboardPage = () => {
         <div className="card p-1.5 lg:p-3 bg-white/95 backdrop-blur">
           <p className="hidden lg:block px-3 pt-2 pb-3 text-sm font-semibold text-slate-900">Admin panel</p>
           <nav className="flex lg:flex-col gap-1 overflow-x-auto [scrollbar-width:none]" aria-label="Admin sections">
-            {SECTIONS.map(({ id, label, Icon }) => (
+            {SECTIONS.filter(({ id }) => isAdmin || id !== 'tags').map(({ id, label, Icon }) => (
               <button
                 key={id}
                 type="button"
@@ -509,7 +536,7 @@ export const AdminDashboardPage = () => {
             ))}
           </nav>
           <p className="hidden lg:block px-3 py-3 mt-2 border-t border-slate-100 text-xs text-slate-400">
-            Signed in as {dbUser.role}
+            Signed in as {dbUser.role}{dbUser.role === 'moderator' ? ` (${dbUser.college})` : ''}
           </p>
         </div>
       </aside>
@@ -534,7 +561,7 @@ export const AdminDashboardPage = () => {
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3">
-            <select value={college} onChange={(e) => setCollege(e.target.value)} className="input !py-2 sm:w-44 cursor-pointer" aria-label="College">
+            <select value={isAdmin ? college : dbUser.college} disabled={!isAdmin} onChange={(e) => setCollege(e.target.value)} className="input !py-2 sm:w-44 cursor-pointer disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500" aria-label="College">
               {COLLEGE_FILTER_OPTIONS.map((c) => (
                 <option key={c} value={c}>
                   {c === 'All' ? 'All colleges' : c}
@@ -558,7 +585,7 @@ export const AdminDashboardPage = () => {
           {/* OVERVIEW */}
           {activeSection === 'overview' && (
             <>
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                 <StatCard label="Uploads" value={summaryMetrics.totalPosts} hint={`This ${timeframe.replace('ly', '')} period`} />
                 <StatCard label="Approved" value={summaryMetrics.approvedCount} accent="text-emerald-600" />
                 <StatCard label="Declined" value={summaryMetrics.declinedCount} accent="text-rose-600" />
@@ -566,24 +593,34 @@ export const AdminDashboardPage = () => {
                 <StatCard label="Reported links" value={queueCount('reported')} accent="text-orange-600" hint="All time, needs action" />
                 <StatCard label="Views" value={summaryMetrics.totalViews} />
                 <StatCard label="Love reacts" value={summaryMetrics.totalLoves} accent="text-rose-500" />
+                <StatCard label="Bookmarks" value={summaryMetrics.totalBookmarks || 0} accent="text-indigo-600" hint="Total saved posts" />
                 <StatCard label="Active members" value={activeMembersCount} hint={college === 'All' ? 'All colleges' : college} />
               </div>
 
               <section className="card p-6">
-                <h2 className="text-base font-bold text-slate-900">Uploads over time</h2>
-                <p className="text-sm text-slate-500 mb-4">Uploads, approvals and declines in the selected period.</p>
+                <h2 className="text-base font-bold text-slate-900">Platform growth</h2>
+                <p className="text-sm text-slate-500 mb-4">New student signups vs resource uploads in the selected period.</p>
                 <div className="h-64 sm:h-72">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={timeline} margin={{ top: 4, right: 8, left: -16, bottom: 0 }}>
+                    <AreaChart data={timeline} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="growthSignups" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#10b981" stopOpacity={0.32} />
+                          <stop offset="95%" stopColor="#10b981" stopOpacity={0.02} />
+                        </linearGradient>
+                        <linearGradient id="growthUploads" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#6366f1" stopOpacity={0.32} />
+                          <stop offset="95%" stopColor="#6366f1" stopOpacity={0.02} />
+                        </linearGradient>
+                      </defs>
                       <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                       <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#64748b' }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={18} />
                       <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#64748b' }} tickLine={false} axisLine={false} />
-                      <Tooltip contentStyle={chartTooltipStyle} cursor={{ fill: '#f1f5f9' }} />
+                      <Tooltip contentStyle={chartTooltipStyle} />
                       <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-                      <Bar dataKey="uploads" name="Uploads" fill="#6366f1" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="approved" name="Approved" fill="#10b981" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="declined" name="Declined" fill="#f43f5e" radius={[4, 4, 0, 0]} />
-                    </BarChart>
+                      <Area type="monotone" dataKey="signups" name="New students" stroke="#10b981" strokeWidth={2.5} fill="url(#growthSignups)" />
+                      <Area type="monotone" dataKey="uploads" name="Uploads" stroke="#6366f1" strokeWidth={2.5} fill="url(#growthUploads)" />
+                    </AreaChart>
                   </ResponsiveContainer>
                 </div>
               </section>
@@ -675,6 +712,7 @@ export const AdminDashboardPage = () => {
                       <QueueMobileCard
                         key={post._id}
                         post={post}
+                        isAdmin={isAdmin}
                         onApprove={() => handleReview(post, 'approved', post.adminComment || '', '')}
                         onReview={() => setReviewTarget(post)}
                         onDelete={() => setDeleteTarget(post)}
@@ -713,6 +751,14 @@ export const AdminDashboardPage = () => {
                               </td>
                               <td className="px-3 py-4 whitespace-nowrap space-y-1">
                                 <StatusBadge status={status} />
+                                {post.moderationHistory?.length > 0 && (() => {
+                                  const last = post.moderationHistory[post.moderationHistory.length - 1];
+                                  return (
+                                    <p className="text-[11px] text-slate-400">
+                                      by @{last.byUsername || 'staff'}
+                                    </p>
+                                  );
+                                })()}
                                 {reports.length > 0 && (
                                   <p className="text-xs text-orange-600 flex items-center gap-1">
                                     <AlertTriangle size={12} /> {reports.length} report{reports.length > 1 ? 's' : ''}
@@ -754,14 +800,16 @@ export const AdminDashboardPage = () => {
                                   >
                                     <MessageSquare size={16} />
                                   </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setDeleteTarget(post)}
-                                    className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 transition cursor-pointer"
-                                    title="Delete permanently"
-                                  >
-                                    <Trash2 size={16} />
-                                  </button>
+                                  {isAdmin && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setDeleteTarget(post)}
+                                      className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 transition cursor-pointer"
+                                      title="Delete permanently"
+                                    >
+                                      <Trash2 size={16} />
+                                    </button>
+                                  )}
                                 </div>
                               </td>
                             </tr>
@@ -918,7 +966,7 @@ export const AdminDashboardPage = () => {
           )}
 
           {/* TAGS */}
-          {activeSection === 'tags' && <AdminTagsPanel />}
+          {activeSection === 'tags' && isAdmin && <AdminTagsPanel />}
 
           {/* CV TEMPLATES */}
           {activeSection === 'templates' && <AdminTemplatesPanel />}
@@ -952,36 +1000,82 @@ export const AdminDashboardPage = () => {
               </section>
 
               {isSuperAdmin ? (
-                <form onSubmit={handleRoleChange} className="card p-6 space-y-4">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900">Change a user's role</h2>
-                    <p className="text-sm text-slate-500 mt-1">Only super admins can promote or demote moderators.</p>
-                  </div>
-                  <div className="grid sm:grid-cols-[1fr_180px_auto] gap-3">
-                    <input
-                      type="text"
-                      placeholder="Username, e.g. angkonkar"
-                      value={roleForm.username}
-                      onChange={(e) => setRoleForm((prev) => ({ ...prev, username: e.target.value }))}
-                      required
-                      className="input"
-                    />
-                    <select
-                      value={roleForm.newRole}
-                      onChange={(e) => setRoleForm((prev) => ({ ...prev, newRole: e.target.value }))}
-                      className="input cursor-pointer"
-                    >
-                      <option value="student">Student</option>
-                      <option value="moderator">Moderator</option>
-                      <option value="admin">Admin</option>
-                    </select>
-                    <button type="submit" className="btn-primary">
-                      Update role
-                    </button>
-                  </div>
-                </form>
+                <div className="space-y-6">
+                  <form onSubmit={handleRoleChange} className="card p-6 space-y-4">
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900">Change a user's role</h2>
+                      <p className="text-sm text-slate-500 mt-1">Only super admins can promote or demote moderators.</p>
+                    </div>
+                    <div className="grid sm:grid-cols-[1fr_180px_auto] gap-3">
+                      <input
+                        type="text"
+                        placeholder="Username, e.g. angkonkar"
+                        value={roleForm.username}
+                        onChange={(e) => setRoleForm((prev) => ({ ...prev, username: e.target.value }))}
+                        required
+                        className="input"
+                      />
+                      <select
+                        value={roleForm.newRole}
+                        onChange={(e) => setRoleForm((prev) => ({ ...prev, newRole: e.target.value }))}
+                        className="input cursor-pointer"
+                      >
+                        <option value="student">Student</option>
+                        <option value="moderator">Moderator</option>
+                        <option value="admin">Admin</option>
+                      </select>
+                      <button type="submit" className="btn-primary">
+                        Update role
+                      </button>
+                    </div>
+                  </form>
+
+                  <form onSubmit={handleBanSubmit} className="card p-6 space-y-4">
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900">Suspend or reinstate a user</h2>
+                      <p className="text-sm text-slate-500 mt-1">
+                        Suspended accounts cannot upload posts, submit reviews, love, bookmark, or report content.
+                      </p>
+                    </div>
+                    <div className="grid sm:grid-cols-[1fr_190px_auto] gap-3">
+                      <input
+                        type="text"
+                        placeholder="Username, e.g. spammer123"
+                        value={banForm.username}
+                        onChange={(e) => setBanForm((prev) => ({ ...prev, username: e.target.value }))}
+                        required
+                        className="input"
+                      />
+                      <select
+                        value={banForm.isBanned ? 'ban' : 'unban'}
+                        onChange={(e) => setBanForm((prev) => ({ ...prev, isBanned: e.target.value === 'ban' }))}
+                        className="input cursor-pointer"
+                      >
+                        <option value="ban">Suspend account</option>
+                        <option value="unban">Reinstate account</option>
+                      </select>
+                      <button
+                        type="submit"
+                        disabled={banSubmitting}
+                        className={banForm.isBanned ? 'btn-danger' : 'btn-primary'}
+                      >
+                        {banSubmitting ? 'Saving...' : banForm.isBanned ? 'Suspend user' : 'Reinstate user'}
+                      </button>
+                    </div>
+                    {banForm.isBanned && (
+                      <input
+                        type="text"
+                        maxLength={200}
+                        placeholder="Optional reason shown to the user (e.g. Repeated spam uploads)"
+                        value={banForm.reason}
+                        onChange={(e) => setBanForm((prev) => ({ ...prev, reason: e.target.value }))}
+                        className="input"
+                      />
+                    )}
+                  </form>
+                </div>
               ) : (
-                <p className="text-sm text-slate-500">Role changes are available to super admins only.</p>
+                <p className="text-sm text-slate-500">Role changes and account suspensions are available to super admins only.</p>
               )}
             </>
           )}
