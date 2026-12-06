@@ -238,6 +238,10 @@ export const PublicProfilePage = () => {
 
   const visiblePosts = { articles: articlePosts, projects: projectPosts, resources: resourcePosts }[activeTab] || [];
 
+  const profileUrl = `${getSiteUrl()}/${profile.username}`;
+  const approvedTotal = articlePosts.length + projectPosts.length + resourcePosts.length;
+  const studentsHelped = posts.reduce((sum, p) => sum + (p.views || 0), 0);
+
   const statItems = [
     { label: 'Articles', value: stats.articlesCount },
     { label: 'Projects', value: stats.projectsCount },
@@ -245,10 +249,6 @@ export const PublicProfilePage = () => {
     { label: 'Loves', value: stats.totalLoves },
     ...(studentsHelped > 0 ? [{ label: 'Students helped', value: `${studentsHelped}+` }] : []),
   ];
-
-  const profileUrl = `${getSiteUrl()}/${profile.username}`;
-  const approvedTotal = articlePosts.length + projectPosts.length + resourcePosts.length;
-  const studentsHelped = posts.reduce((sum, p) => sum + (p.views || 0), 0);
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6 sm:space-y-8">
@@ -286,24 +286,28 @@ export const PublicProfilePage = () => {
           <div>
             <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 break-words">{profile.fullName}</h1>
             <p className="text-sm text-indigo-600 font-mono mt-0.5">/{profile.username}</p>
-            <span className="chip mt-2">
+            <span className="chip mt-2 whitespace-nowrap">
               {profile.college} &middot; {profile.department} &middot; Session {profile.session}
             </span>
             {profile.bio && <p className="mt-3 text-sm text-slate-600 max-w-md break-words">{profile.bio}</p>}
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-4">
-          <dl className="grid grid-cols-4 divide-x divide-slate-200 border border-slate-200 rounded-2xl bg-slate-50/60">
+        <div className="flex flex-col items-stretch lg:items-end gap-3.5 shrink-0">
+          <dl
+            className={`grid ${
+              statItems.length === 5 ? 'grid-cols-3 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4'
+            } divide-x divide-y sm:divide-y-0 divide-slate-200 border border-slate-200 rounded-2xl bg-slate-50/60 overflow-hidden`}
+          >
             {statItems.map(({ label, value }) => (
-              <div key={label} className="px-2 sm:px-4 py-2.5 text-center">
-                <dd className="text-lg font-bold text-slate-900">{value}</dd>
-                <dt className="text-xs text-slate-500">{label}</dt>
+              <div key={label} className="px-3 sm:px-4 py-2.5 text-center">
+                <dd className="text-lg font-bold text-slate-900 leading-tight">{value}</dd>
+                <dt className="text-[11px] sm:text-xs text-slate-500 whitespace-nowrap mt-0.5">{label}</dt>
               </div>
             ))}
           </dl>
 
-          <div className="flex flex-wrap gap-2.5 w-full sm:w-auto">
+          <div className="flex flex-wrap gap-2.5 w-full lg:w-auto justify-start lg:justify-end">
             {isOwnProfile && (
               <button
                 type="button"
@@ -370,7 +374,7 @@ export const PublicProfilePage = () => {
       </section>
 
       {/* Tabs */}
-      <div className="-mx-4 px-4 sm:mx-0 sm:px-0 flex gap-2 overflow-x-auto sm:flex-wrap border-b border-slate-200 pb-3 [scrollbar-width:none]">
+      <div id="profile-tabs" className="-mx-4 px-4 sm:mx-0 sm:px-0 flex gap-2 overflow-x-auto sm:flex-wrap border-b border-slate-200 pb-3 [scrollbar-width:none]">
         {tabs.map(({ id, label, Icon }) => (
           <button
             key={id}
