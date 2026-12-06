@@ -5,7 +5,7 @@ import sanitizeHtml from 'sanitize-html';
 import { Post, POST_TYPES, FONTS } from '../models/Post.js';
 import { User, COLLEGES, DEPARTMENTS, SESSIONS } from '../models/User.js';
 import { Notification } from '../models/Notification.js';
-import { verifyFirebaseToken, optionalFirebaseToken, requireVerifiedEmail } from '../middlewares/authMiddleware.js';
+import { verifyFirebaseToken, optionalFirebaseToken, requireVerifiedEmail, requireNotBanned } from '../middlewares/authMiddleware.js';
 import { validateAndUnmaskLink, inspectLink, linkErrorResponse } from '../middlewares/linkValidator.js';
 import { sendServerError } from '../utils/httpError.js';
 import { notifyUser } from '../utils/notify.js';
@@ -481,7 +481,7 @@ router.get('/:id', optionalFirebaseToken, async (req, res) => {
 });
 
 // 4. Edit and resubmit (author only). Every edit sends the post back to the review queue.
-router.patch('/:id', verifyFirebaseToken, requireVerifiedEmail, async (req, res) => {
+router.patch('/:id', verifyFirebaseToken, requireNotBanned, requireVerifiedEmail, async (req, res) => {
   const { id } = req.params;
   const { uid } = req.firebaseUser;
   if (!mongoose.isValidObjectId(id)) return res.status(400).json({ message: 'Invalid post id!' });
@@ -610,7 +610,7 @@ router.post('/:id/view', optionalFirebaseToken, async (req, res) => {
 });
 
 // 7. Love react toggle (every step is one atomic update, so double clicks cannot race)
-router.post('/:id/love', verifyFirebaseToken, async (req, res) => {
+router.post('/:id/love', verifyFirebaseToken, requireNotBanned, async (req, res) => {
   const { id } = req.params;
   const { uid } = req.firebaseUser;
   if (!mongoose.isValidObjectId(id)) return res.status(400).json({ message: 'Invalid post id!' });
@@ -642,7 +642,7 @@ router.post('/:id/love', verifyFirebaseToken, async (req, res) => {
 });
 
 // 7b. Toggle bookmark (save/unsave post)
-router.post('/:id/bookmark', verifyFirebaseToken, async (req, res) => {
+router.post('/:id/bookmark', verifyFirebaseToken, requireNotBanned, async (req, res) => {
   const { id } = req.params;
   const { uid } = req.firebaseUser;
   if (!mongoose.isValidObjectId(id)) return res.status(400).json({ message: 'Invalid post id!' });
@@ -676,7 +676,7 @@ router.post('/:id/bookmark', verifyFirebaseToken, async (req, res) => {
 });
 
 // 8. Report broken/expired link -> admin queue ('reported')
-router.post('/:id/report', verifyFirebaseToken, async (req, res) => {
+router.post('/:id/report', verifyFirebaseToken, requireNotBanned, async (req, res) => {
   const { id } = req.params;
   const { reason = '' } = req.body;
   const { uid } = req.firebaseUser;

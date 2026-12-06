@@ -146,14 +146,14 @@ export const Navbar = () => {
     'flex items-center gap-3 px-3 py-3 rounded-xl text-[15px] font-medium text-slate-700 hover:bg-slate-100 transition';
 
   return (
-    <header 
-      className={`sticky top-0 z-40 transition-all duration-300 ${
-        isScrolled 
-          ? 'bg-white/80 backdrop-blur-xl border-b border-slate-200/80 shadow-sm shadow-indigo-900/5 py-0' 
-          : 'bg-white/0 border-b border-transparent py-1' // পেজের উপরে থাকলে স্বচ্ছ
+    <header
+      className={`sticky top-0 z-40 transition-colors duration-200 ${
+        isScrolled
+          ? 'bg-white/95 md:bg-white/85 md:backdrop-blur-md border-b border-slate-200/80 shadow-sm shadow-indigo-900/5'
+          : 'bg-white/0 border-b border-transparent'
       }`}
     >
-      <nav className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 transition-all">
+      <nav className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
         <Brand onClick={closeMenu} />
 
         {/* ---------------- ডেস্কটপ ভিউ ---------------- */}

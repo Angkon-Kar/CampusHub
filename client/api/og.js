@@ -5,7 +5,7 @@
 //
 // Vercel environment variable needed: API_BASE_URL = your Render server URL (no /api at the end).
 
-const API_BASE = (process.env.API_BASE_URL || process.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+const API_BASE = (process.env.API_BASE_URL || process.env.VITE_API_BASE_URL || 'https://campushub-w990.onrender.com').replace(/\/$/, '');
 
 const SITE_NAME = 'Campus Hub';
 const DEFAULT_DESCRIPTION =
@@ -73,7 +73,7 @@ export default async function handler(req, res) {
   }
 
   const url = `${origin}${path}`;
-  const image = `${origin}/campushub.png`;
+  const image = `${origin}/og-image.png`;
 
   const html = `<!doctype html>
 <html lang="en">
@@ -88,7 +88,9 @@ export default async function handler(req, res) {
     <meta property="og:description" content="${escapeHtml(description)}" />
     <meta property="og:url" content="${escapeHtml(url)}" />
     <meta property="og:image" content="${escapeHtml(image)}" />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${escapeHtml(title)}" />
     <meta name="twitter:description" content="${escapeHtml(description)}" />
     <meta name="twitter:image" content="${escapeHtml(image)}" />

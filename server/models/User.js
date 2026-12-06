@@ -4,7 +4,7 @@ import mongoose from 'mongoose';
 export const COLLEGES = ['SIMT', 'MEC', 'FEC', 'BEC', 'NITER', 'SHEC'];
 export const AVATAR_COLORS = ['indigo', 'violet', 'emerald', 'rose', 'amber', 'sky'];
 export const DEPARTMENTS = ['CSE', 'EEE', 'CE', 'ME'];
-export const SESSIONS = ['2020-21', '2021-22', '2022-23', '2023-24', '2024-25', '2025-26', '2026-27', '2027-28', '2028-29', '2029-30'];
+export const SESSIONS = ['2017-18', '2018-19', '2019-20', '2020-21', '2021-22', '2022-23', '2023-24', '2024-25', '2025-26', '2026-27', '2027-28', '2028-29', '2029-30'];
 
 // Usernames that would collide with frontend routes (/auth, /admin ...) or look official.
 export const RESERVED_USERNAMES = [
@@ -52,8 +52,13 @@ const userSchema = new mongoose.Schema(
     showAvatarPhoto: { type: Boolean, default: true },
     acceptedTerms: { type: Boolean, required: true, default: false },
     acceptedTermsAt: { type: Date },
+    isBanned: { type: Boolean, default: false },
+    banReason: { type: String, trim: true, maxlength: 200, default: '' },
   },
   { timestamps: true }
 );
+
+userSchema.index({ createdAt: -1 });
+userSchema.index({ college: 1, role: 1 });
 
 export const User = mongoose.model('User', userSchema);

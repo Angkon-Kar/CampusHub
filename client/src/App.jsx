@@ -7,6 +7,7 @@ import { useAuth } from './hooks/useAuth';
 import { useTabAttention } from './hooks/useTabAttention';
 import { PageSkeleton, DashboardSkeleton } from './components/Skeletons';
 import { BackToTop } from './components/BackToTop';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { VerifyEmailBanner } from './components/VerifyEmailBanner';
 import { scrollBehavior } from './utils/scrollToTop';
 import { Navbar } from './components/Navbar';
@@ -144,6 +145,7 @@ const App = () => (
       <Navbar />
       <VerifyEmailBanner />
       <main className="flex-1">
+        <ErrorBoundary>
         <OnboardingGate>
           <PageTransition>
             <Suspense fallback={<PageSkeleton />}>
@@ -201,6 +203,7 @@ const App = () => (
             </Suspense>
           </PageTransition>
         </OnboardingGate>
+        </ErrorBoundary>
       </main>
       <Footer />
       <BackToTop />

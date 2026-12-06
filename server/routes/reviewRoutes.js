@@ -4,7 +4,7 @@ import admin from '../config/firebaseAdmin.js';
 import { Review } from '../models/Review.js';
 import { Post } from '../models/Post.js';
 import { User } from '../models/User.js';
-import { verifyFirebaseToken, optionalFirebaseToken, requireVerifiedEmail } from '../middlewares/authMiddleware.js';
+import { verifyFirebaseToken, optionalFirebaseToken, requireVerifiedEmail, requireNotBanned } from '../middlewares/authMiddleware.js';
 import { sendServerError } from '../utils/httpError.js';
 
 const router = express.Router();
@@ -64,7 +64,7 @@ router.get('/', optionalFirebaseToken, async (req, res) => {
 
     const [reviews, filteredTotal, summary, myReview] = await Promise.all([
       Review.find(filter)
-        .select('rating text verified createdAt user')
+        .select('rating text adminComment verified createdAt user')
         .populate('user', USER_FIELDS)
         .sort(SORTS[sort])
         .skip((safePage - 1) * safeLimit)
@@ -111,7 +111,7 @@ router.get('/', optionalFirebaseToken, async (req, res) => {
 });
 
 // 2. Write or edit my review (POST /api/reviews). It always goes to the moderators first.
-router.post('/', verifyFirebaseToken, requireVerifiedEmail, async (req, res) => {
+router.post('/', verifyFirebaseToken, requireNotBanned, requireVerifiedEmail, async (req, res) => {
   const rating = Number(req.body?.rating);
   // Plain text only: remove control characters and squeeze huge gaps
   const text = String(req.body?.text ?? '')

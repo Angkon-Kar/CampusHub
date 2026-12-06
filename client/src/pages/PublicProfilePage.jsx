@@ -6,7 +6,6 @@ import {
   Share2,
   Award,
   BookOpen,
-  Bookmark,
   Code2,
   FolderGit2,
   Clock,
@@ -243,10 +242,12 @@ export const PublicProfilePage = () => {
     { label: 'Projects', value: stats.projectsCount },
     { label: 'Resources', value: stats.resourcesCount + stats.coursesCount },
     { label: 'Loves', value: stats.totalLoves },
+    ...(studentsHelped > 0 ? [{ label: 'Students helped', value: `${studentsHelped}+` }] : []),
   ];
 
   const profileUrl = `${getSiteUrl()}/${profile.username}`;
   const approvedTotal = articlePosts.length + projectPosts.length + resourcePosts.length;
+  const studentsHelped = posts.reduce((sum, p) => sum + (p.views || 0), 0);
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6 sm:space-y-8">
@@ -301,9 +302,23 @@ export const PublicProfilePage = () => {
             ))}
           </dl>
 
-          <button type="button" onClick={() => setIsShareOpen(true)} className="btn-primary !py-3 w-full sm:w-auto">
-            <Share2 size={16} /> Share profile
-          </button>
+          <div className="flex flex-wrap gap-2.5 w-full sm:w-auto">
+            {isOwnProfile && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('settings');
+                  document.getElementById('profile-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                className="btn-secondary !py-3 flex-1 sm:flex-none"
+              >
+                <UserCog size={16} /> Edit profile
+              </button>
+            )}
+            <button type="button" onClick={() => setIsShareOpen(true)} className="btn-primary !py-3 flex-1 sm:flex-none">
+              <Share2 size={16} /> Share profile
+            </button>
+          </div>
         </div>
       </motion.section>
 
@@ -431,6 +446,7 @@ export const PublicProfilePage = () => {
               </div>
             )}
           </div>
+      
       ) : activeTab === 'status' && isOwnProfile ? (
         <section className="card p-6 space-y-4">
           <h3 className="text-base font-bold text-slate-900">Your uploads and their review status</h3>

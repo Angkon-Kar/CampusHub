@@ -49,14 +49,22 @@ const electivesFor = (department, semester, placeholders) => {
   return [];
 };
 
+export const GENERAL_SUBJECT_OPTIONS = [
+  { code: 'ALL', name: 'Full Semester / Question Bank (All Subjects)', group: 'General / Combined' },
+  { code: 'CT', name: 'Class Tests & Quizzes (Combined)', group: 'General / Combined' },
+  { code: 'LAB', name: 'Lab Manuals & Reports (Combined)', group: 'General / Combined' },
+];
+
 // -> [{ code, name, group }]  (no topics: this list is only used for dropdowns and validation)
 export const getSubjectOptions = (department, semester) => {
   const courses = getSemesterCourses(department, Number(semester));
+  if (!courses || courses.length === 0) return [];
   const core = courses.filter((course) => !isPlaceholder(course));
   const placeholders = courses.filter(isPlaceholder);
 
   const seen = new Set();
   return [
+    ...GENERAL_SUBJECT_OPTIONS,
     ...core.map((course) => ({ ...course, group: 'Courses' })),
     ...electivesFor(department, Number(semester), placeholders),
   ]

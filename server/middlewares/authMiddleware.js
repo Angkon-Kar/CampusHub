@@ -1,4 +1,5 @@
 import admin from '../config/firebaseAdmin.js';
+import { User } from '../models/User.js';
 
 // Requirement: Arrow Function + Destructuring
 export const verifyFirebaseToken = async (req, res, next) => {
@@ -53,4 +54,25 @@ export const requireVerifiedEmail = async (req, res, next) => {
     });
   }
   next();
+};
+// Blocks suspended accounts from creating/editing posts, reviews, or social interactions.
+export const requireNotBanned = async (req, res, next) => {
+  const { uid } = req.firebaseUser || {};
+  if (!uid) return next();
+
+  try {
+    const user = await User.findOne({ firebaseUid: uid }).select('isBanned banReason').lean();
+    if (user?.isBanned) {
+      return res.status(403).json({
+        success: false,
+        banned: true,
+        message: user.banReason
+          ? `Your account is suspended: ${user.banReason}`
+          : 'Your account has been suspended by an administrator.',
+      });
+    }
+    next();
+  } catch {
+    return res.status(500).json({ success: false, message: 'Could not verify account status.' });
+  }
 };
