@@ -1,5 +1,5 @@
 // client/src/pages/PublicProfilePage.jsx
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, memo } from 'react';
 import { useParams, Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -63,7 +63,9 @@ const BadgeProgress = ({ current, target, unit }) => (
   </div>
 );
 
-const PostCard = ({ _id, title, content, fontFamily, tags, views, likesCount, createdAt }) => (
+const PostCard = memo(({ _id, title, content, fontFamily, tags, views, likesCount, createdAt }) => {
+  const safeHtml = useMemo(() => sanitizeHtml(content), [content]);
+  return (
   <article className="card card-hover p-5 flex flex-col justify-between gap-4">
     <div className="space-y-2.5">
       <h3 className="font-bold text-base text-slate-900 leading-snug">
@@ -74,7 +76,7 @@ const PostCard = ({ _id, title, content, fontFamily, tags, views, likesCount, cr
       <div
         style={{ fontFamily: `'${fontFamily}', sans-serif` }}
         className="rich-content text-sm text-slate-600 line-clamp-4 leading-relaxed"
-        dangerouslySetInnerHTML={{ __html: sanitizeHtml(content) }}
+        dangerouslySetInnerHTML={{ __html: safeHtml }}
       />
       <div className="flex flex-wrap gap-1.5 pt-1">
         {tags?.map((t) => (
@@ -96,7 +98,8 @@ const PostCard = ({ _id, title, content, fontFamily, tags, views, likesCount, cr
       </div>
     </div>
   </article>
-);
+  );
+});
 
 export const PublicProfilePage = () => {
   const { username } = useParams();
@@ -270,11 +273,7 @@ export const PublicProfilePage = () => {
         }}
       />
       {/* Profile card */}
-      <motion.section
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="card p-5 sm:p-6 md:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6"
-      >
+      <section className="card p-5 sm:p-6 md:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="flex items-center gap-4 sm:gap-5 min-w-0">
           <Avatar
             user={profile}
@@ -325,7 +324,7 @@ export const PublicProfilePage = () => {
             </button>
           </div>
         </div>
-      </motion.section>
+      </section>
 
       {/* Achievements */}
       <section className="card p-5 sm:p-6 space-y-4">

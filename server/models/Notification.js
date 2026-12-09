@@ -4,7 +4,7 @@ import mongoose from 'mongoose';
 const notificationSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-    type: { type: String, enum: ['approved', 'declined', 'feedback', 'reported', 'review_approved', 'review_declined'], required: true },
+    type: { type: String, enum: ['approved', 'declined', 'feedback', 'reported', 'review_approved', 'review_declined', 'new_resource', 'review_reply'], required: true },
     post: { type: mongoose.Schema.Types.ObjectId, ref: 'Post' },
     title: { type: String, default: '', maxlength: 150 },
     message: { type: String, required: true, maxlength: 300 },

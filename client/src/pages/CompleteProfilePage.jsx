@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
-import { PageSkeleton } from '../components/Skeletons';
+import { Bone } from '../components/Skeletons';
 import { AuthLayout } from '../components/AuthLayout';
 import { useUsernameCheck } from '../hooks/useUsernameCheck';
 import { apiRequest } from '../utils/apiClient';
@@ -99,11 +99,11 @@ const CompleteProfileForm = () => {
             required
             className="input"
           />
-          <div className="flex justify-between gap-3 text-xs">
+          <div className="flex justify-between items-center gap-3 text-xs min-h-5">
             <span className="text-slate-500 truncate">
               Your profile: <span className="font-mono text-indigo-600">/{username.toLowerCase() || 'username'}</span>
             </span>
-            <span className={`text-right ${usernameColor}`}>{usernameStatus.message}</span>
+            <span className={`text-right shrink-0 ${usernameColor}`}>{usernameStatus.message}</span>
           </div>
         </div>
 
@@ -163,7 +163,24 @@ export const CompleteProfilePage = () => {
   const { firebaseUser, dbUser, loading } = useAuth();
 
   if (loading) {
-    return <PageSkeleton />;
+    return (
+      <AuthLayout
+        title="Complete your campus profile"
+        subtitle="One last step. Choose your public username and tell us where you study."
+      >
+        <div className="space-y-4" role="status" aria-busy="true">
+          <span className="sr-only">Loading profile setup</span>
+          <Bone className="h-11 rounded-xl" />
+          <Bone className="h-11 rounded-xl" />
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Bone className="h-11 rounded-xl" />
+            <Bone className="h-11 rounded-xl" />
+            <Bone className="h-11 rounded-xl" />
+          </div>
+          <Bone className="h-12 rounded-xl" />
+        </div>
+      </AuthLayout>
+    );
   }
   if (!firebaseUser) return <Navigate to="/login" replace />;
   if (dbUser) return <Navigate to="/" replace />;

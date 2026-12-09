@@ -66,7 +66,17 @@ export default async function handler(req, res) {
     const data = await fetchJson(`/api/posts/${encodeURIComponent(postId)}`);
     if (data?.post) {
       title = `${data.post.title} | ${SITE_NAME}`;
-      description = stripTags(data.post.content).slice(0, 200) || DEFAULT_DESCRIPTION;
+      const metaLine = [
+        data.post.college,
+        data.post.department,
+        data.post.semester ? `Semester ${data.post.semester}` : '',
+        data.post.subjectCode,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      description =
+        stripTags(data.post.content).slice(0, 200) ||
+        (metaLine ? `${metaLine} — shared on ${SITE_NAME}.` : DEFAULT_DESCRIPTION);
       const slug = slugifyTitle(data.post.title);
       path = slug ? `/post/${slug}-${data.post._id}` : `/post/${data.post._id}`;
     }
@@ -90,6 +100,7 @@ export default async function handler(req, res) {
     <meta property="og:image" content="${escapeHtml(image)}" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${escapeHtml(title)}" />
     <meta name="twitter:description" content="${escapeHtml(description)}" />

@@ -65,9 +65,12 @@ export const ProfileSkeleton = () => (
           <Bone className="h-5 w-52 rounded-full" />
         </div>
       </div>
-      <div className="flex items-center gap-4">
-        <Bone className="h-16 w-56 rounded-2xl" />
-        <Bone className="h-11 w-36 rounded-xl" />
+      <div className="flex flex-col items-stretch lg:items-end gap-3.5 shrink-0">
+        <Bone className="h-16 w-full sm:w-96 rounded-2xl" />
+        <div className="flex gap-2.5 justify-end">
+          <Bone className="h-11 w-32 rounded-xl" />
+          <Bone className="h-11 w-36 rounded-xl" />
+        </div>
       </div>
     </div>
 
