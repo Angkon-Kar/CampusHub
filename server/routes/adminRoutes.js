@@ -8,6 +8,7 @@ import { verifyFirebaseToken } from '../middlewares/authMiddleware.js';
 import { requireRole } from '../middlewares/roleMiddleware.js';
 import { inspectLink, linkErrorResponse } from '../middlewares/linkValidator.js';
 import { sendServerError } from '../utils/httpError.js';
+import { Notification } from '../models/Notification.js';
 import { notifyUser } from '../utils/notify.js';
 import { normalizeLinkKey } from '../utils/linkKey.js';
 import { sendPushToUser } from '../utils/pushService.js';
@@ -77,7 +78,7 @@ router.get('/analytics', verifyFirebaseToken, requireRole(['admin', 'moderator']
     const scopedCollege = resolveScopedCollege(req, college);
     const userFilter = scopedCollege && scopedCollege !== 'All' ? { college: String(scopedCollege) } : {};
 
-    const [[facets], activeMembersCount, staffMembers, pendingReviews, [bookmarkAgg], signupTimeline] = await Promise.all([
+    const [[facets], activeMembersCount, staffMembers, pendingReviews, [bookmarkAgg], signupTimeline, contentGapRows, collegeUsersRows, [activationAgg], topPosts] = await Promise.all([
       Post.aggregate([
         { $match: buildPostMatch(scopedCollege, search) },
         { $addFields: { loveCount: { $size: { $ifNull: ['$lovedBy', []] } } } },
@@ -170,6 +171,56 @@ router.get('/analytics', verifyFirebaseToken, requireRole(['admin', 'moderator']
           },
         },
       ]),
+      Post.aggregate([
+        {
+          $match: {
+            ...buildPostMatch(scopedCollege, ''),
+            status: 'approved',
+            department: { $in: ['CSE', 'EEE', 'CE', 'ME'] },
+            semester: { $gte: 1, $lte: 8 },
+          },
+        },
+        { $group: { _id: { department: '$department', semester: '$semester' }, count: { $sum: 1 } } },
+      ]),
+      User.aggregate([
+        { $match: userFilter },
+        { $group: { _id: '$college', students: { $sum: 1 } } },
+      ]),
+      User.aggregate([
+        { $match: userFilter },
+        {
+          $group: {
+            _id: null,
+            totalStudents: { $sum: 1 },
+            bookmarkers: { $sum: { $cond: [{ $gt: [{ $size: { $ifNull: ['$bookmarks', []] } }, 0] }, 1, 0] } },
+            contributors: {
+              $sum: {
+                $cond: [
+                  {
+                    $gt: [
+                      {
+                        $add: [
+                          { $ifNull: ['$stats.articlesCount', 0] },
+                          { $ifNull: ['$stats.resourcesCount', 0] },
+                          { $ifNull: ['$stats.projectsCount', 0] },
+                        ],
+                      },
+                      0,
+                    ],
+                  },
+                  1,
+                  0,
+                ],
+              },
+            },
+          },
+        },
+      ]),
+      Post.find({ ...buildPostMatch(scopedCollege, ''), status: 'approved' })
+        .sort({ views: -1 })
+        .limit(5)
+        .select('title department semester subjectCode views lovedBy college')
+        .lean(),
     ]);
 
     const [period = {}] = facets.period;
@@ -220,6 +271,27 @@ router.get('/analytics', verifyFirebaseToken, requireRole(['admin', 'moderator']
       collegeBreakdown: facets.colleges.map(({ _id, posts, views, loves }) => ({ college: _id, posts, views, loves })),
       topContributors: facets.contributors,
       staffMembers,
+      contentGap: contentGapRows.map(({ _id, count }) => ({
+        department: _id.department,
+        semester: _id.semester,
+        count,
+      })),
+      collegeStudents: collegeUsersRows.map(({ _id, students }) => ({ college: _id, students })),
+      activationFunnel: {
+        totalStudents: activationAgg?.totalStudents || 0,
+        bookmarkers: activationAgg?.bookmarkers || 0,
+        contributors: activationAgg?.contributors || 0,
+      },
+      topPosts: topPosts.map(({ _id, title, department, semester, subjectCode, views, lovedBy = [], college: postCollege }) => ({
+        _id,
+        title,
+        department,
+        semester,
+        subjectCode,
+        college: postCollege,
+        views: views || 0,
+        loves: lovedBy.length,
+      })),
     });
   } catch (error) {
     sendServerError(res, error);
@@ -333,9 +405,40 @@ router.patch('/posts/:id/review', verifyFirebaseToken, requireRole(['admin', 'mo
           : post.adminComment
           ? `"${post.title}": ${post.adminComment}`
           : `"${post.title}" was declined. Open your profile to see why.`,
-        url: isApproved ? '/' : `/${post.author.username}?tab=status`,
+        url: isApproved ? `/post/${post._id}` : `/${post.author.username}?tab=status`,
         tag: `post-${post._id}`,
       });
+    }
+
+    // Notify students in the same department when a new resource/post goes live
+    if (previousStatus !== 'approved' && status === 'approved' && ['CSE', 'EEE', 'CE', 'ME'].includes(post.department)) {
+      const deptUsers = await User.find({
+        department: post.department,
+        isBanned: { $ne: true },
+        ...(post.author?._id ? { _id: { $ne: post.author._id } } : {}),
+      })
+        .select('_id')
+        .limit(300)
+        .lean();
+
+      if (deptUsers.length > 0) {
+        const semLabel = post.semester ? ` (Sem ${post.semester})` : '';
+        const notifTitle = `New ${post.department}${semLabel} ${post.type || 'resource'}`.slice(0, 150);
+        const notifMsg = `"${post.title}" was just shared.`.slice(0, 300);
+
+        Notification.insertMany(
+          deptUsers.map(({ _id }) => ({
+            user: _id,
+            type: 'new_resource',
+            post: post._id,
+            title: notifTitle,
+            message: notifMsg,
+          })),
+          { ordered: false }
+        ).catch((err) => console.warn('Dept notification insert failed:', err.message));
+
+        // Kept in-app under the secondary Department tab so phone push stays spam-free
+      }
     }
 
     res.status(200).json({
@@ -407,20 +510,45 @@ router.patch('/reviews/:id/review', verifyFirebaseToken, requireRole(['admin', '
     if (!review) return res.status(404).json({ message: 'Review not found!' });
 
     const previousStatus = review.status;
+    const previousComment = review.adminComment || '';
     review.status = status;
     review.adminComment = String(adminComment).trim().slice(0, 500);
     await review.save();
 
-    if (status !== previousStatus && (status === 'approved' || status === 'declined')) {
-      const note = review.adminComment ? ` Moderator note: ${review.adminComment}` : '';
+    const statusChanged = status !== previousStatus && (status === 'approved' || status === 'declined');
+    const replyChanged = Boolean(review.adminComment) && review.adminComment !== previousComment && status === 'approved';
+
+    if (statusChanged) {
+      const note = review.adminComment ? ` Reply: ${review.adminComment}` : '';
+      const msg =
+        status === 'approved'
+          ? `Your review was approved and is now on the Reviews page. Thank you!${note}`
+          : `Your review was not approved.${note}`;
       await notifyUser({
         user: review.user,
         type: status === 'approved' ? 'review_approved' : 'review_declined',
-        title: 'Your review',
-        message:
-          status === 'approved'
-            ? `Your review was approved and is now on the Reviews page. Thank you!${note}`
-            : `Your review was not approved.${note}`,
+        title: status === 'approved' ? 'Your review is live!' : 'Review update',
+        message: msg,
+      });
+      sendPushToUser(review.user, {
+        title: status === 'approved' ? 'Your review is live! ⭐' : 'Update on your review',
+        body: msg,
+        url: '/reviews',
+        tag: `review-${review._id}`,
+      });
+    } else if (replyChanged) {
+      const msg = `Campus Hub Team replied: "${review.adminComment}"`;
+      await notifyUser({
+        user: review.user,
+        type: 'review_reply',
+        title: 'Team replied to your review',
+        message: msg,
+      });
+      sendPushToUser(review.user, {
+        title: 'Campus Hub Team replied to your review',
+        body: review.adminComment,
+        url: '/reviews',
+        tag: `review-reply-${review._id}`,
       });
     }
 

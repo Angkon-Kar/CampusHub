@@ -278,6 +278,7 @@ export const AdminDashboardPage = () => {
 
   const [activeSection, setActiveSection] = useState('overview');
   const [timeframe, setTimeframe] = useState('monthly');
+  const [growthMode, setGrowthMode] = useState('daily');
   const [college, setCollege] = useState('All');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
@@ -598,11 +599,55 @@ export const AdminDashboardPage = () => {
               </div>
 
               <section className="card p-6">
-                <h2 className="text-base font-bold text-slate-900">Platform growth</h2>
-                <p className="text-sm text-slate-500 mb-4">New student signups vs resource uploads in the selected period.</p>
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">Platform growth</h2>
+                    <p className="text-sm text-slate-500">
+                      {growthMode === 'cumulative'
+                        ? 'Cumulative students, uploads and approvals across the selected period.'
+                        : 'Daily student signups, uploads and approvals in the selected period.'}
+                    </p>
+                  </div>
+                  <div className="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setGrowthMode('daily')}
+                      className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                        growthMode === 'daily' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Daily
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setGrowthMode('cumulative')}
+                      className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                        growthMode === 'cumulative' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Cumulative
+                    </button>
+                  </div>
+                </div>
                 <div className="h-64 sm:h-72">
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={timeline} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                    <AreaChart
+                      data={
+                        growthMode === 'cumulative'
+                          ? timeline.reduce((acc, row) => {
+                              const prev = acc[acc.length - 1] || { signups: 0, uploads: 0, approved: 0 };
+                              acc.push({
+                                ...row,
+                                signups: prev.signups + (row.signups || 0),
+                                uploads: prev.uploads + (row.uploads || 0),
+                                approved: prev.approved + (row.approved || 0),
+                              });
+                              return acc;
+                            }, [])
+                          : timeline
+                      }
+                      margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
+                    >
                       <defs>
                         <linearGradient id="growthSignups" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="5%" stopColor="#10b981" stopOpacity={0.32} />
@@ -612,14 +657,19 @@ export const AdminDashboardPage = () => {
                           <stop offset="5%" stopColor="#6366f1" stopOpacity={0.32} />
                           <stop offset="95%" stopColor="#6366f1" stopOpacity={0.02} />
                         </linearGradient>
+                        <linearGradient id="growthApproved" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.25} />
+                          <stop offset="95%" stopColor="#f59e0b" stopOpacity={0.02} />
+                        </linearGradient>
                       </defs>
                       <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                       <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#64748b' }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={18} />
                       <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#64748b' }} tickLine={false} axisLine={false} />
                       <Tooltip contentStyle={chartTooltipStyle} />
                       <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-                      <Area type="monotone" dataKey="signups" name="New students" stroke="#10b981" strokeWidth={2.5} fill="url(#growthSignups)" />
+                      <Area type="monotone" dataKey="signups" name="Students" stroke="#10b981" strokeWidth={2.5} fill="url(#growthSignups)" />
                       <Area type="monotone" dataKey="uploads" name="Uploads" stroke="#6366f1" strokeWidth={2.5} fill="url(#growthUploads)" />
+                      <Area type="monotone" dataKey="approved" name="Approved" stroke="#f59e0b" strokeWidth={2} fill="url(#growthApproved)" />
                     </AreaChart>
                   </ResponsiveContainer>
                 </div>
@@ -668,6 +718,188 @@ export const AdminDashboardPage = () => {
                   </div>
                 </section>
               </div>
+
+              {/* Content Gap Matrix (Department x Semester) */}
+              {(() => {
+                const depts = ['CSE', 'EEE', 'CE', 'ME'];
+                const sems = [1, 2, 3, 4, 5, 6, 7, 8];
+                const gapMap = new Map(
+                  (data.contentGap || []).map((row) => [`${row.department}-${row.semester}`, row.count])
+                );
+                let emptySlots = 0;
+                depts.forEach((d) =>
+                  sems.forEach((s) => {
+                    if ((gapMap.get(`${d}-${s}`) || 0) === 0) emptySlots += 1;
+                  })
+                );
+                return (
+                  <section className="card p-6 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-base font-bold text-slate-900">Content gap (Department &times; Semester)</h2>
+                        <p className="text-sm text-slate-500">
+                          Approved study resources per semester &mdash;{' '}
+                          <span className="font-semibold text-rose-600">{emptySlots} of 32</span> slots still have 0 posts.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3 text-xs text-slate-500">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-rose-400" /> 0 (Need notes)
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-amber-400" /> 1&ndash;2
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> 3+
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs sm:text-sm border-collapse">
+                        <thead>
+                          <tr className="text-slate-500 border-b border-slate-200">
+                            <th className="py-2 pr-3 text-left font-semibold">Dept</th>
+                            {sems.map((s) => (
+                              <th key={s} className="py-2 px-2 text-center font-semibold">
+                                Sem {s}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {depts.map((dept) => (
+                            <tr key={dept}>
+                              <td className="py-2.5 pr-3 font-bold text-slate-900">{dept}</td>
+                              {sems.map((sem) => {
+                                const count = gapMap.get(`${dept}-${sem}`) || 0;
+                                const cellStyle =
+                                  count === 0
+                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                    : count <= 2
+                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                    : 'bg-emerald-50 text-emerald-700 border-emerald-200';
+                                return (
+                                  <td key={sem} className="py-2 px-1.5 text-center">
+                                    <span
+                                      className={`inline-flex items-center justify-center min-w-8 px-2 py-1 rounded-lg border font-semibold ${cellStyle}`}
+                                    >
+                                      {count}
+                                    </span>
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                );
+              })()}
+
+              {/* Activation Funnel + College Students vs Posts */}
+              <div className="grid lg:grid-cols-2 gap-6">
+                <section className="card p-6 space-y-4">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">Student activation funnel</h2>
+                    <p className="text-sm text-slate-500">How many registered students bookmark or contribute resources.</p>
+                  </div>
+                  {(() => {
+                    const funnel = data.activationFunnel || {};
+                    const total = funnel.totalStudents || 0;
+                    const steps = [
+                      { label: 'Registered students', count: total, color: 'bg-indigo-600' },
+                      { label: 'Saved ≥1 bookmark', count: funnel.bookmarkers || 0, color: 'bg-sky-500' },
+                      { label: 'Published ≥1 post', count: funnel.contributors || 0, color: 'bg-emerald-500' },
+                    ];
+                    return (
+                      <div className="space-y-4 pt-1">
+                        {steps.map(({ label, count, color }) => {
+                          const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+                          return (
+                            <div key={label} className="space-y-1.5">
+                              <div className="flex justify-between text-sm">
+                                <span className="font-medium text-slate-700">{label}</span>
+                                <span className="font-semibold text-slate-900">
+                                  {formatNumber(count)} <span className="text-xs font-normal text-slate-500">({pct}%)</span>
+                                </span>
+                              </div>
+                              <div className="h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                                <div className={`h-full rounded-full ${color} transition-all`} style={{ width: `${pct}%` }} />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
+                </section>
+
+                <section className="card p-6">
+                  <h2 className="text-base font-bold text-slate-900">Students vs Posts by college</h2>
+                  <p className="text-sm text-slate-500 mb-3">Spot campuses with students who haven&apos;t started uploading yet.</p>
+                  <div className="h-56">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={(() => {
+                          const postMap = new Map((collegeBreakdown || []).map((c) => [c.college, c.posts || 0]));
+                          const studMap = new Map((data.collegeStudents || []).map((c) => [c.college, c.students || 0]));
+                          return ['SIMT', 'MEC', 'FEC', 'BEC', 'NITER', 'SHEC'].map((c) => ({
+                            college: c,
+                            students: studMap.get(c) || 0,
+                            posts: postMap.get(c) || 0,
+                          }));
+                        })()}
+                        margin={{ top: 8, right: 8, left: -18, bottom: 0 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                        <XAxis dataKey="college" tick={{ fontSize: 12, fill: '#64748b' }} tickLine={false} axisLine={false} />
+                        <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#64748b' }} tickLine={false} axisLine={false} />
+                        <Tooltip contentStyle={chartTooltipStyle} />
+                        <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
+                        <Bar dataKey="students" name="Students" fill="#10b981" radius={[6, 6, 0, 0]} />
+                        <Bar dataKey="posts" name="Posts" fill="#6366f1" radius={[6, 6, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </section>
+              </div>
+
+              {/* Top 5 Most Viewed Resources */}
+              {(data.topPosts || []).length > 0 && (
+                <section className="card p-6 space-y-4">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">Top performing resources</h2>
+                    <p className="text-sm text-slate-500">Most viewed approved posts across the platform.</p>
+                  </div>
+                  <div className="divide-y divide-slate-100">
+                    {data.topPosts.map((post, i) => (
+                      <div key={post._id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                        <div className="min-w-0 flex items-center gap-3">
+                          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-xs font-bold text-indigo-700">
+                            #{i + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <Link to={`/post/${post._id}`} className="text-sm font-semibold text-slate-900 hover:text-indigo-600 truncate block">
+                              {post.title}
+                            </Link>
+                            <p className="text-xs text-slate-500">
+                              {post.college} &middot; {post.department}
+                              {post.semester ? ` · Sem ${post.semester}` : ''}
+                              {post.subjectCode ? ` · ${post.subjectCode}` : ''}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-4 text-xs font-semibold text-slate-600 shrink-0">
+                          <span>{formatNumber(post.views)} views</span>
+                          <span className="text-rose-500">{formatNumber(post.loves)} loves</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
             </>
           )}
 
