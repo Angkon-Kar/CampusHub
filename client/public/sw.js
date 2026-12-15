@@ -4,7 +4,7 @@
 // - API calls (your Render server) and other websites are never cached.
 // - Push notifications: displays incoming push alerts and opens/focuses the target URL on tap.
 // Change VERSION when you change this file, so old caches are cleaned up.
-const VERSION = 'v3';
+const VERSION = 'v4';
 const SHELL_CACHE = `campushub-shell-${VERSION}`;
 const ASSET_CACHE = `campushub-assets-${VERSION}`;
 const SHELL_URLS = ['/', '/offline.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
@@ -76,7 +76,7 @@ self.addEventListener('fetch', (event) => {
             if (response.ok) cache.put(request, response.clone());
             return response;
           })
-          .catch(() => cached);
+          .catch(() => cached || Response.error());
         return cached || refresh;
       })
     );
