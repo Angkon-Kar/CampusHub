@@ -79,7 +79,6 @@ router.get('/analytics', verifyFirebaseToken, requireRole(['admin', 'moderator']
     const userFilter = scopedCollege && scopedCollege !== 'All' ? { college: String(scopedCollege) } : {};
 
     const [[facets], activeMembersCount, staffMembers, pendingReviews, [bookmarkAgg], signupTimeline, contentGapRows, collegeUsersRows, [activationAgg], distinctAuthors, topPosts] = await Promise.all([
-    const [[facets], activeMembersCount, staffMembers, pendingReviews, [bookmarkAgg], signupTimeline, contentGapRows, collegeUsersRows, [activationAgg], topPosts] = await Promise.all([
       Post.aggregate([
         { $match: buildPostMatch(scopedCollege, search) },
         { $addFields: { loveCount: { $size: { $ifNull: ['$lovedBy', []] } } } },
@@ -283,7 +282,6 @@ router.get('/analytics', verifyFirebaseToken, requireRole(['admin', 'moderator']
         totalStudents: activationAgg?.totalStudents || 0,
         bookmarkers: activationAgg?.bookmarkers || 0,
         contributors: distinctAuthors.length,
-        contributors: activationAgg?.contributors || 0,
       },
       topPosts: topPosts.map(({ _id, title, department, semester, subjectCode, views, lovedBy = [], college: postCollege }) => ({
         _id,
@@ -646,7 +644,5 @@ router.put('/users/ban', verifyFirebaseToken, requireRole(['admin']), async (req
     sendServerError(res, error);
   }
 });
-
-
 
 export default router;
