@@ -44,6 +44,8 @@ const buildSitemap = async () => {
     { path: '/syllabus', changefreq: 'monthly', priority: '0.9' },
     { path: '/cv-guide', changefreq: 'monthly', priority: '0.9' },
     { path: '/resume-checker', changefreq: 'monthly', priority: '0.8' },
+    { path: '/community', changefreq: 'daily', priority: '0.8' },
+    { path: '/moderators', changefreq: 'monthly', priority: '0.7' },
     { path: '/reviews', changefreq: 'weekly', priority: '0.7' },
     { path: '/how-to-use', changefreq: 'monthly', priority: '0.8' },
     { path: '/faq', changefreq: 'monthly', priority: '0.7' },

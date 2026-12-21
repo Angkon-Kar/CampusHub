@@ -37,6 +37,9 @@ const EditPostPage = lazy(() => import('./pages/CreatePostPage').then((module) =
 const CgpaPage = lazy(() => import('./pages/CgpaPage').then((module) => ({ default: module.CgpaPage })));
 const SyllabusPage = lazy(() => import('./pages/SyllabusPage').then((module) => ({ default: module.SyllabusPage })));
 const ReviewsPage = lazy(() => import('./pages/ReviewsPage').then((module) => ({ default: module.ReviewsPage })));
+const CommunityPage = lazy(() => import('./pages/CommunityPage').then((module) => ({ default: module.CommunityPage })));
+const ModerationPage = lazy(() => import('./pages/ModerationPage').then((module) => ({ default: module.ModerationPage })));
+const VerifyCertificatePage = lazy(() => import('./pages/VerifyCertificatePage').then((module) => ({ default: module.VerifyCertificatePage })));
 
 // Pages added from the 1st (new) file
 const ResumeCheckerPage = lazy(() =>
@@ -47,7 +50,7 @@ const CvGuidePage = lazy(() =>
 );
 
 const STAFF_ROLES = ['admin', 'moderator'];
-const ONBOARDING_ALLOWED_PATHS = ['/complete-profile', '/terms', '/privacy', '/cgpa', '/syllabus', '/how-to-use', '/faq', '/about', '/contact'];
+const ONBOARDING_ALLOWED_PATHS = ['/complete-profile', '/terms', '/privacy', '/cgpa', '/syllabus', '/how-to-use', '/faq', '/about', '/contact', '/moderators'];
 
 const FullPageLoader = () => <PageSkeleton />;
 
@@ -181,6 +184,9 @@ const App = () => (
               <Route path="/privacy" element={<PrivacyPage />} />
               <Route path="/cgpa" element={<CgpaPage />} />
               <Route path="/syllabus" element={<SyllabusPage />} />
+              <Route path="/community" element={<CommunityPage />} />
+              <Route path="/moderators" element={<ModerationPage />} />
+              <Route path="/verify/:certId" element={<VerifyCertificatePage />} />
               <Route path="/reviews" element={<ReviewsPage />} />
               <Route path="/about" element={<AboutPage />} />
               <Route path="/how-to-use" element={<HowToUsePage />} />

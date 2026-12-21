@@ -35,6 +35,15 @@ import {
   Star,
   Tags,
   FileText,
+  UploadCloud,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  Eye,
+  Heart,
+  Bookmark,
+  ArrowUpRight,
+  Award,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
@@ -47,6 +56,7 @@ import { EmptyState } from '../components/EmptyState';
 import { ReviewQueue } from '../components/ReviewQueue';
 import { AdminTagsPanel } from '../components/AdminTagsPanel';
 import { AdminTemplatesPanel } from '../components/AdminTemplatesPanel';
+import { AdminCertificatesPanel } from '../components/AdminCertificatesPanel';
 import { COLLEGE_FILTER_OPTIONS } from '../constants/campus';
 
 const SECTIONS = [
@@ -57,6 +67,7 @@ const SECTIONS = [
   { id: 'colleges', label: 'Colleges', Icon: Building2 },
   { id: 'tags', label: 'Tags', Icon: Tags },
   { id: 'templates', label: 'CV Templates', Icon: FileText },
+  { id: 'certificates', label: 'Certificates', Icon: Award },
   { id: 'team', label: 'Team and roles', Icon: Users },
 ];
 
@@ -115,11 +126,29 @@ const fillTimeline = (rows = [], timeframe) => {
   });
 };
 
-const StatCard = ({ label, value, hint, accent = 'text-slate-900' }) => (
-  <div className="card p-5">
-    <p className="text-sm text-slate-500">{label}</p>
-    <p className={`mt-1.5 text-3xl font-extrabold tracking-tight ${accent}`}>{formatNumber(value)}</p>
-    {hint && <p className="mt-1 text-xs text-slate-400">{hint}</p>}
+const StatCard = ({
+  label,
+  value,
+  hint,
+  accent = 'text-slate-900',
+  barColor = 'bg-slate-200',
+  iconBg = 'bg-slate-100 text-slate-600',
+  Icon,
+}) => (
+  <div className="card relative overflow-hidden p-5 hover:shadow-md transition-shadow">
+    <span className={`absolute inset-x-0 top-0 h-1 ${barColor}`} />
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{label}</p>
+        <p className={`mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight ${accent}`}>{formatNumber(value)}</p>
+        {hint && <p className="mt-1 text-xs text-slate-400 truncate">{hint}</p>}
+      </div>
+      {Icon && (
+        <span className={`shrink-0 grid place-items-center w-9 h-9 rounded-xl ${iconBg}`}>
+          <Icon size={17} />
+        </span>
+      )}
+    </div>
   </div>
 );
 
@@ -545,7 +574,7 @@ export const AdminDashboardPage = () => {
       {/* Content */}
       <div className="space-y-6 min-w-0">
         {/* Filters */}
-        <div className={`flex flex-col md:flex-row gap-3 md:items-center md:justify-between ${activeSection === 'tags' || activeSection === 'templates' ? 'hidden' : ''}`}>
+        <div className={`flex flex-col md:flex-row gap-3 md:items-center md:justify-between ${activeSection === 'tags' || activeSection === 'templates' || activeSection === 'certificates' ? 'hidden' : ''}`}>
           <div className="flex w-full md:w-auto p-1 rounded-xl bg-slate-100 md:self-start">
             {TIMEFRAMES.map(({ id, label }) => (
               <button
@@ -586,6 +615,93 @@ export const AdminDashboardPage = () => {
           {/* OVERVIEW */}
           {activeSection === 'overview' && (
             <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-medium text-slate-500">
+                  Live snapshot across {college === 'All' ? 'all 6 campuses' : college}
+                </p>
+                <Link
+                  to="/community"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+                >
+                  Open public Community &amp; Gaps page <ArrowUpRight size={13} />
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                <StatCard
+                  label="Uploads"
+                  value={summaryMetrics.totalPosts}
+                  hint={`This ${timeframe.replace('ly', '')} period`}
+                  barColor="bg-indigo-500"
+                  iconBg="bg-indigo-50 text-indigo-600"
+                  Icon={UploadCloud}
+                />
+                <StatCard
+                  label="Approved"
+                  value={summaryMetrics.approvedCount}
+                  accent="text-emerald-600"
+                  barColor="bg-emerald-500"
+                  iconBg="bg-emerald-50 text-emerald-600"
+                  Icon={CheckCircle2}
+                />
+                <StatCard
+                  label="Declined"
+                  value={summaryMetrics.declinedCount}
+                  accent="text-rose-600"
+                  barColor="bg-rose-500"
+                  iconBg="bg-rose-50 text-rose-600"
+                  Icon={XCircle}
+                />
+                <StatCard
+                  label="Pending review"
+                  value={queueCount('pending')}
+                  accent="text-amber-600"
+                  hint="All time, needs action"
+                  barColor="bg-amber-500"
+                  iconBg="bg-amber-50 text-amber-600"
+                  Icon={Clock}
+                />
+                <StatCard
+                  label="Reported links"
+                  value={queueCount('reported')}
+                  accent="text-orange-600"
+                  hint="All time, needs action"
+                  barColor="bg-orange-500"
+                  iconBg="bg-orange-50 text-orange-600"
+                  Icon={AlertTriangle}
+                />
+                <StatCard
+                  label="Views"
+                  value={summaryMetrics.totalViews}
+                  barColor="bg-sky-500"
+                  iconBg="bg-sky-50 text-sky-600"
+                  Icon={Eye}
+                />
+                <StatCard
+                  label="Love reacts"
+                  value={summaryMetrics.totalLoves}
+                  accent="text-rose-500"
+                  barColor="bg-pink-500"
+                  iconBg="bg-pink-50 text-pink-600"
+                  Icon={Heart}
+                />
+                <StatCard
+                  label="Bookmarks"
+                  value={summaryMetrics.totalBookmarks || 0}
+                  accent="text-indigo-600"
+                  hint="Total saved posts"
+                  barColor="bg-violet-500"
+                  iconBg="bg-violet-50 text-violet-600"
+                  Icon={Bookmark}
+                />
+                <StatCard
+                  label="Active members"
+                  value={activeMembersCount}
+                  hint={college === 'All' ? 'All colleges' : college}
+                  barColor="bg-teal-500"
+                  iconBg="bg-teal-50 text-teal-600"
+                  Icon={Users}
+                />
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                 <StatCard label="Uploads" value={summaryMetrics.totalPosts} hint={`This ${timeframe.replace('ly', '')} period`} />
                 <StatCard label="Approved" value={summaryMetrics.approvedCount} accent="text-emerald-600" />
@@ -1202,6 +1318,7 @@ export const AdminDashboardPage = () => {
 
           {/* CV TEMPLATES */}
           {activeSection === 'templates' && <AdminTemplatesPanel />}
+          {activeSection === 'certificates' && isAdmin && <AdminCertificatesPanel staffMembers={staffMembers} />}
 
           {/* TEAM AND ROLES */}
           {activeSection === 'team' && (

@@ -1,7 +1,7 @@
 // client/src/pages/CreatePostPage.jsx
 // One form for sharing a new post AND for editing/resubmitting an existing one.
 import { useState, useEffect, useMemo } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   ArrowLeft,
@@ -48,7 +48,10 @@ const LINK_HELP = {
 const PostForm = ({ initialPost = null }) => {
   const { firebaseUser, dbUser } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const isEdit = Boolean(initialPost);
+  const paramDept = !isEdit ? searchParams.get('department') : null;
+  const paramSem = !isEdit ? Number(searchParams.get('semester')) : null;
 
   const [formData, setFormData] = useState({
     type: initialPost?.type || 'resource',
@@ -63,10 +66,16 @@ const PostForm = ({ initialPost = null }) => {
     department:
       initialPost?.department && DEPARTMENTS_WITH_SYLLABUS.includes(initialPost.department)
         ? initialPost.department
+        : paramDept && DEPARTMENTS_WITH_SYLLABUS.includes(paramDept)
+        ? paramDept
         : DEPARTMENTS_WITH_SYLLABUS.includes(dbUser.department)
         ? dbUser.department
         : DEPARTMENTS_WITH_SYLLABUS[0],
-    semester: initialPost?.semester ? String(initialPost.semester) : '',
+    semester: initialPost?.semester
+      ? String(initialPost.semester)
+      : paramSem >= 1 && paramSem <= SEMESTER_COUNT
+      ? String(paramSem)
+      : '',
     subjectCode: initialPost?.subjectCode || '',
   });
   const [tags, setTags] = useState(initialPost?.tags || []);

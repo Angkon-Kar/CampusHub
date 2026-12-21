@@ -78,6 +78,7 @@ router.get('/analytics', verifyFirebaseToken, requireRole(['admin', 'moderator']
     const scopedCollege = resolveScopedCollege(req, college);
     const userFilter = scopedCollege && scopedCollege !== 'All' ? { college: String(scopedCollege) } : {};
 
+    const [[facets], activeMembersCount, staffMembers, pendingReviews, [bookmarkAgg], signupTimeline, contentGapRows, collegeUsersRows, [activationAgg], distinctAuthors, topPosts] = await Promise.all([
     const [[facets], activeMembersCount, staffMembers, pendingReviews, [bookmarkAgg], signupTimeline, contentGapRows, collegeUsersRows, [activationAgg], topPosts] = await Promise.all([
       Post.aggregate([
         { $match: buildPostMatch(scopedCollege, search) },
@@ -216,6 +217,7 @@ router.get('/analytics', verifyFirebaseToken, requireRole(['admin', 'moderator']
           },
         },
       ]),
+      Post.distinct('author', { ...buildPostMatch(scopedCollege, ''), status: 'approved' }),
       Post.find({ ...buildPostMatch(scopedCollege, ''), status: 'approved' })
         .sort({ views: -1 })
         .limit(5)
@@ -280,6 +282,7 @@ router.get('/analytics', verifyFirebaseToken, requireRole(['admin', 'moderator']
       activationFunnel: {
         totalStudents: activationAgg?.totalStudents || 0,
         bookmarkers: activationAgg?.bookmarkers || 0,
+        contributors: distinctAuthors.length,
         contributors: activationAgg?.contributors || 0,
       },
       topPosts: topPosts.map(({ _id, title, department, semester, subjectCode, views, lovedBy = [], college: postCollege }) => ({

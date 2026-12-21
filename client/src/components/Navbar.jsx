@@ -4,7 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { 
   PlusCircle, ShieldCheck, LogOut, Menu, X, Compass, 
-  UserRound, Calculator, ListChecks, MessageSquareHeart, ScanSearch, FileText, ChevronDown 
+  UserRound, Calculator, ListChecks, MessageSquareHeart, ScanSearch, FileText, ChevronDown, Trophy 
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { Brand } from './Brand';
@@ -163,6 +163,7 @@ export const Navbar = () => {
           <DesktopLink to="/cv-guide" icon={FileText} display="hidden xl:flex">CV guide</DesktopLink>
           <DesktopLink to="/syllabus" icon={ListChecks}>Syllabus</DesktopLink>
           <DesktopLink to="/cgpa" icon={Calculator}>CGPA</DesktopLink>
+          <DesktopLink to="/community" icon={Trophy} display="hidden xl:flex">Community</DesktopLink>
           <DesktopLink to="/reviews" icon={MessageSquareHeart}>Reviews</DesktopLink>
 
           <div className="flex items-center gap-3 ml-4 pl-4 border-l border-slate-200 h-8">
@@ -224,6 +225,7 @@ export const Navbar = () => {
               <Link to="/cv-guide" onClick={closeMenu} className={mobileItem}><FileText size={18} className="text-slate-400" /> CV guide</Link>
               <Link to="/syllabus" onClick={closeMenu} className={mobileItem}><ListChecks size={18} className="text-slate-400" /> Syllabus</Link>
               <Link to="/cgpa" onClick={closeMenu} className={mobileItem}><Calculator size={18} className="text-slate-400" /> CGPA</Link>
+              <Link to="/community" onClick={closeMenu} className={mobileItem}><Trophy size={18} className="text-slate-400" /> Community</Link>
               <Link to="/reviews" onClick={closeMenu} className={mobileItem}><MessageSquareHeart size={18} className="text-slate-400" /> Reviews</Link>
               
               <div className="h-px bg-slate-100 my-2"></div>

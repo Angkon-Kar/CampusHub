@@ -362,6 +362,116 @@ router.get('/bookmarks/me', verifyFirebaseToken, async (req, res) => {
   }
 });
 
+
+// 15-minute in-memory cache for public /community page (0 extra DB storage)
+const COMMUNITY_CACHE_MS = 15 * 60 * 1000;
+let communityStatsCache = { data: null, builtAt: 0 };
+
+// 2c. Public community stats: content gap matrix + top contributors + college breakdown
+router.get('/community-stats', async (req, res) => {
+  try {
+    if (communityStatsCache.data && Date.now() - communityStatsCache.builtAt < COMMUNITY_CACHE_MS) {
+      res.set('Cache-Control', 'public, max-age=300');
+      return res.status(200).json(communityStatsCache.data);
+    }
+
+    const [contentGapRows, topContributors, [totalsAgg], collegeRows] = await Promise.all([
+      Post.aggregate([
+        {
+          $match: {
+            status: 'approved',
+            department: { $in: ['CSE', 'EEE', 'CE', 'ME'] },
+            semester: { $gte: 1, $lte: 8 },
+          },
+        },
+        { $group: { _id: { department: '$department', semester: '$semester' }, count: { $sum: 1 } } },
+      ]),
+      Post.aggregate([
+        { $match: { status: 'approved', author: { $ne: null } } },
+        {
+          $group: {
+            _id: '$author',
+            approvedPosts: { $sum: 1 },
+            studentsHelped: { $sum: { $ifNull: ['$views', 0] } },
+            totalLoves: { $sum: { $size: { $ifNull: ['$lovedBy', []] } } },
+          },
+        },
+        {
+          $lookup: {
+            from: 'users',
+            localField: '_id',
+            foreignField: '_id',
+            as: 'authorDoc',
+          },
+        },
+        { $unwind: '$authorDoc' },
+        { $match: { 'authorDoc.isBanned': { $ne: true } } },
+        { $sort: { approvedPosts: -1, totalLoves: -1, studentsHelped: -1 } },
+        { $limit: 12 },
+        {
+          $project: {
+            _id: '$authorDoc._id',
+            fullName: '$authorDoc.fullName',
+            username: '$authorDoc.username',
+            college: '$authorDoc.college',
+            department: '$authorDoc.department',
+            badges: '$authorDoc.badges',
+            avatarColor: '$authorDoc.avatarColor',
+            avatarUrl: '$authorDoc.avatarUrl',
+            approvedPosts: 1,
+            studentsHelped: 1,
+            totalLoves: 1,
+          },
+        },
+      ]),
+      Post.aggregate([
+        { $match: { status: 'approved' } },
+        {
+          $group: {
+            _id: null,
+            totalApprovedPosts: { $sum: 1 },
+            totalStudentsHelped: { $sum: { $ifNull: ['$views', 0] } },
+            totalLoves: { $sum: { $size: { $ifNull: ['$lovedBy', []] } } },
+          },
+        },
+      ]),
+      Post.aggregate([
+        { $match: { status: 'approved', college: { $in: COLLEGES } } },
+        {
+          $group: {
+            _id: '$college',
+            posts: { $sum: 1 },
+            views: { $sum: { $ifNull: ['$views', 0] } },
+          },
+        },
+      ]),
+    ]);
+
+    const payload = {
+      success: true,
+      contentGap: contentGapRows.map(({ _id, count }) => ({
+        department: _id.department,
+        semester: _id.semester,
+        count,
+      })),
+      topContributors,
+      collegeStats: collegeRows.map(({ _id, posts, views }) => ({ college: _id, posts, views })),
+      totals: {
+        totalApprovedPosts: totalsAgg?.totalApprovedPosts || 0,
+        totalStudentsHelped: totalsAgg?.totalStudentsHelped || 0,
+        totalLoves: totalsAgg?.totalLoves || 0,
+      },
+      cachedAt: new Date().toISOString(),
+    };
+
+    communityStatsCache = { data: payload, builtAt: Date.now() };
+    res.set('Cache-Control', 'public, max-age=300');
+    res.status(200).json(payload);
+  } catch (err) {
+    sendServerError(res, err);
+  }
+});
+
 // 3a. Similar / related approved posts scored by subject, shared tags, department and type
 router.get('/:id/related', async (req, res) => {
   const { id } = req.params;

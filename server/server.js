@@ -21,6 +21,7 @@ import notificationRoutes from './routes/notificationRoutes.js';
 import emailRoutes from './routes/emailRoutes.js';
 import reviewRoutes from './routes/reviewRoutes.js';
 import templateRoutes from './routes/templateRoutes.js';
+import certificateRoutes from './routes/certificateRoutes.js';
 
 dotenv.config();
 
@@ -103,6 +104,7 @@ if (cluster.isPrimary && isProduction && process.env.ENABLE_CLUSTER === 'true') 
   app.use('/api/email', emailRoutes);
   app.use('/api/reviews', reviewRoutes);
   app.use('/api/templates', templateRoutes);
+  app.use('/api/certificates', certificateRoutes);
 
   // /sitemap.xml and /robots.txt (Vercel rewrites these two paths to this server)
   app.use(seoRoutes);
