@@ -1,26 +1,31 @@
 // client/src/components/ProfileSettingsTab.jsx
-// Owner-only tab: display name, short bio and avatar colour.
+// Owner-only tab: display name, college, department, session, short bio and avatar colour.
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { Check } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { apiRequest } from '../utils/apiClient';
-import { AVATAR_COLORS } from '../constants/campus';
+import { AVATAR_COLORS, COLLEGES, DEPARTMENTS, SESSIONS } from '../constants/campus';
 import { Avatar } from './Avatar';
 
 const BIO_LIMIT = 160;
 
 export const ProfileSettingsTab = ({ profile, onSaved }) => {
   const { firebaseUser, dbUser, dispatch } = useAuth();
+  const isModerator = dbUser?.role === 'moderator';
+
   const [form, setForm] = useState({
     fullName: profile.fullName || '',
+    college: COLLEGES.includes(profile.college) ? profile.college : COLLEGES[0],
+    department: DEPARTMENTS.includes(profile.department) ? profile.department : DEPARTMENTS[0],
+    session: SESSIONS.includes(profile.session) ? profile.session : SESSIONS[SESSIONS.length - 1],
     bio: profile.bio || '',
     avatarColor: profile.avatarColor || 'indigo',
     showPhoto: dbUser?.showAvatarPhoto !== false,
   });
   const [saving, setSaving] = useState(false);
 
-  const { fullName, bio, avatarColor, showPhoto } = form;
+  const { fullName, college, department, session, bio, avatarColor, showPhoto } = form;
   const update = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
 
   const handleSubmit = async (e) => {
@@ -33,10 +38,26 @@ export const ProfileSettingsTab = ({ profile, onSaved }) => {
       const { user } = await apiRequest('/api/auth/profile-security', {
         method: 'PUT',
         token,
-        body: { fullName: fullName.trim(), bio: bio.trim(), avatarColor, showAvatarPhoto: showPhoto },
+        body: {
+          fullName: fullName.trim(),
+          ...(isModerator ? {} : { college }),
+          department,
+          session,
+          bio: bio.trim(),
+          avatarColor,
+          showAvatarPhoto: showPhoto,
+        },
       });
       dispatch({ type: 'SET_DB_USER', payload: user });
-      onSaved({ fullName: user.fullName, bio: user.bio, avatarColor: user.avatarColor, avatarUrl: user.avatarUrl });
+      onSaved({
+        fullName: user.fullName,
+        college: user.college,
+        department: user.department,
+        session: user.session,
+        bio: user.bio,
+        avatarColor: user.avatarColor,
+        avatarUrl: user.avatarUrl,
+      });
       toast.success('Profile updated.');
     } catch (error) {
       toast.error(error.message);
@@ -108,6 +129,67 @@ export const ProfileSettingsTab = ({ profile, onSaved }) => {
           onChange={(e) => update('fullName', e.target.value)}
           className="input"
         />
+      </div>
+
+      {/* Academic details: College, Department, Session */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <div className="space-y-1.5">
+          <label htmlFor="settings-college" className="text-sm font-medium text-slate-700">
+            College
+          </label>
+          <select
+            id="settings-college"
+            value={college}
+            disabled={isModerator}
+            onChange={(e) => update('college', e.target.value)}
+            className="input cursor-pointer disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
+          >
+            {COLLEGES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+          {isModerator && (
+            <p className="text-[11px] text-slate-400">Moderators cannot change their assigned college.</p>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <label htmlFor="settings-department" className="text-sm font-medium text-slate-700">
+            Department
+          </label>
+          <select
+            id="settings-department"
+            value={department}
+            onChange={(e) => update('department', e.target.value)}
+            className="input cursor-pointer"
+          >
+            {DEPARTMENTS.map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="space-y-1.5">
+          <label htmlFor="settings-session" className="text-sm font-medium text-slate-700">
+            Session
+          </label>
+          <select
+            id="settings-session"
+            value={session}
+            onChange={(e) => update('session', e.target.value)}
+            className="input cursor-pointer"
+          >
+            {SESSIONS.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       <div className="space-y-1.5">

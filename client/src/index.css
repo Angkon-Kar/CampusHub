@@ -40,12 +40,12 @@ body {
 
   /* Smooth spring-like lift & soft indigo aura on card hover */
   .card-hover {
-    @apply transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1.5 hover:border-indigo-200/90 hover:shadow-[0_18px_38px_-14px_rgba(79,70,229,0.18)];
+    @apply transition-[transform,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:hover:-translate-y-1.5 hover:border-indigo-200/90 hover:shadow-[0_18px_38px_-14px_rgba(79,70,229,0.18)];
   }
 
   /* Frosted glass surface for floating bars and search inputs */
   .glass-surface {
-    @apply bg-white/80 backdrop-blur-xl border border-white/70 shadow-[0_8px_30px_-12px_rgba(15,23,42,0.1)];
+    @apply bg-white/95 md:bg-white/85 md:backdrop-blur-md border border-slate-200/80 md:border-white/70 shadow-[0_8px_30px_-12px_rgba(15,23,42,0.1)];
   }
 
   /* 16px on phones stops iOS from zooming into inputs */
@@ -96,7 +96,14 @@ body {
 }
 
 .animate-float-slow {
-  animation: floatSlow 9s ease-in-out infinite;
+  transform: translateX(-50%);
+}
+
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  .animate-float-slow {
+    animation: floatSlow 9s ease-in-out infinite;
+    will-change: transform;
+  }
 }
 
 /* Placeholder for the contentEditable article editor */

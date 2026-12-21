@@ -702,6 +702,16 @@ export const AdminDashboardPage = () => {
                   iconBg="bg-teal-50 text-teal-600"
                   Icon={Users}
                 />
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                <StatCard label="Uploads" value={summaryMetrics.totalPosts} hint={`This ${timeframe.replace('ly', '')} period`} />
+                <StatCard label="Approved" value={summaryMetrics.approvedCount} accent="text-emerald-600" />
+                <StatCard label="Declined" value={summaryMetrics.declinedCount} accent="text-rose-600" />
+                <StatCard label="Pending review" value={queueCount('pending')} accent="text-amber-600" hint="All time, needs action" />
+                <StatCard label="Reported links" value={queueCount('reported')} accent="text-orange-600" hint="All time, needs action" />
+                <StatCard label="Views" value={summaryMetrics.totalViews} />
+                <StatCard label="Love reacts" value={summaryMetrics.totalLoves} accent="text-rose-500" />
+                <StatCard label="Bookmarks" value={summaryMetrics.totalBookmarks || 0} accent="text-indigo-600" hint="Total saved posts" />
+                <StatCard label="Active members" value={activeMembersCount} hint={college === 'All' ? 'All colleges' : college} />
               </div>
 
               <section className="card p-6">

@@ -1,12 +1,11 @@
 // client/src/pages/PublicProfilePage.jsx
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, memo } from 'react';
 import { useParams, Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   Share2,
   Award,
   BookOpen,
-  Bookmark,
   Code2,
   FolderGit2,
   Clock,
@@ -21,6 +20,7 @@ import {
   Pencil,
   Trash2,
   UserCog,
+  Bookmark,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { apiRequest } from '../utils/apiClient';
@@ -63,7 +63,9 @@ const BadgeProgress = ({ current, target, unit }) => (
   </div>
 );
 
-const PostCard = ({ _id, title, content, fontFamily, tags, views, likesCount, createdAt }) => (
+const PostCard = memo(({ _id, title, content, fontFamily, tags, views, likesCount, createdAt }) => {
+  const safeHtml = useMemo(() => sanitizeHtml(content), [content]);
+  return (
   <article className="card card-hover p-5 flex flex-col justify-between gap-4">
     <div className="space-y-2.5">
       <h3 className="font-bold text-base text-slate-900 leading-snug">
@@ -74,7 +76,7 @@ const PostCard = ({ _id, title, content, fontFamily, tags, views, likesCount, cr
       <div
         style={{ fontFamily: `'${fontFamily}', sans-serif` }}
         className="rich-content text-sm text-slate-600 line-clamp-4 leading-relaxed"
-        dangerouslySetInnerHTML={{ __html: sanitizeHtml(content) }}
+        dangerouslySetInnerHTML={{ __html: safeHtml }}
       />
       <div className="flex flex-wrap gap-1.5 pt-1">
         {tags?.map((t) => (
@@ -96,7 +98,8 @@ const PostCard = ({ _id, title, content, fontFamily, tags, views, likesCount, cr
       </div>
     </div>
   </article>
-);
+  );
+});
 
 export const PublicProfilePage = () => {
   const { username } = useParams();
@@ -238,15 +241,17 @@ export const PublicProfilePage = () => {
 
   const visiblePosts = { articles: articlePosts, projects: projectPosts, resources: resourcePosts }[activeTab] || [];
 
+  const profileUrl = `${getSiteUrl()}/${profile.username}`;
+  const approvedTotal = articlePosts.length + projectPosts.length + resourcePosts.length;
+  const studentsHelped = posts.reduce((sum, p) => sum + (p.views || 0), 0);
+
   const statItems = [
     { label: 'Articles', value: stats.articlesCount },
     { label: 'Projects', value: stats.projectsCount },
     { label: 'Resources', value: stats.resourcesCount + stats.coursesCount },
     { label: 'Loves', value: stats.totalLoves },
+    ...(studentsHelped > 0 ? [{ label: 'Students helped', value: `${studentsHelped}+` }] : []),
   ];
-
-  const profileUrl = `${getSiteUrl()}/${profile.username}`;
-  const approvedTotal = articlePosts.length + projectPosts.length + resourcePosts.length;
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6 sm:space-y-8">
@@ -268,11 +273,7 @@ export const PublicProfilePage = () => {
         }}
       />
       {/* Profile card */}
-      <motion.section
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="card p-5 sm:p-6 md:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6"
-      >
+      <section className="card p-5 sm:p-6 md:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="flex items-center gap-4 sm:gap-5 min-w-0">
           <Avatar
             user={profile}
@@ -284,28 +285,46 @@ export const PublicProfilePage = () => {
           <div>
             <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 break-words">{profile.fullName}</h1>
             <p className="text-sm text-indigo-600 font-mono mt-0.5">/{profile.username}</p>
-            <span className="chip mt-2">
+            <span className="chip mt-2 whitespace-nowrap">
               {profile.college} &middot; {profile.department} &middot; Session {profile.session}
             </span>
             {profile.bio && <p className="mt-3 text-sm text-slate-600 max-w-md break-words">{profile.bio}</p>}
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-4">
-          <dl className="grid grid-cols-4 divide-x divide-slate-200 border border-slate-200 rounded-2xl bg-slate-50/60">
+        <div className="flex flex-col items-stretch lg:items-end gap-3.5 shrink-0">
+          <dl
+            className={`grid ${
+              statItems.length === 5 ? 'grid-cols-3 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4'
+            } divide-x divide-y sm:divide-y-0 divide-slate-200 border border-slate-200 rounded-2xl bg-slate-50/60 overflow-hidden`}
+          >
             {statItems.map(({ label, value }) => (
-              <div key={label} className="px-2 sm:px-4 py-2.5 text-center">
-                <dd className="text-lg font-bold text-slate-900">{value}</dd>
-                <dt className="text-xs text-slate-500">{label}</dt>
+              <div key={label} className="px-3 sm:px-4 py-2.5 text-center">
+                <dd className="text-lg font-bold text-slate-900 leading-tight">{value}</dd>
+                <dt className="text-[11px] sm:text-xs text-slate-500 whitespace-nowrap mt-0.5">{label}</dt>
               </div>
             ))}
           </dl>
 
-          <button type="button" onClick={() => setIsShareOpen(true)} className="btn-primary !py-3 w-full sm:w-auto">
-            <Share2 size={16} /> Share profile
-          </button>
+          <div className="flex flex-wrap gap-2.5 w-full lg:w-auto justify-start lg:justify-end">
+            {isOwnProfile && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('settings');
+                  document.getElementById('profile-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                className="btn-secondary !py-3 flex-1 sm:flex-none"
+              >
+                <UserCog size={16} /> Edit profile
+              </button>
+            )}
+            <button type="button" onClick={() => setIsShareOpen(true)} className="btn-primary !py-3 flex-1 sm:flex-none">
+              <Share2 size={16} /> Share profile
+            </button>
+          </div>
         </div>
-      </motion.section>
+      </section>
 
       {/* Achievements */}
       <section className="card p-5 sm:p-6 space-y-4">
@@ -354,7 +373,7 @@ export const PublicProfilePage = () => {
       </section>
 
       {/* Tabs */}
-      <div className="-mx-4 px-4 sm:mx-0 sm:px-0 flex gap-2 overflow-x-auto sm:flex-wrap border-b border-slate-200 pb-3 [scrollbar-width:none]">
+      <div id="profile-tabs" className="-mx-4 px-4 sm:mx-0 sm:px-0 flex gap-2 overflow-x-auto sm:flex-wrap border-b border-slate-200 pb-3 [scrollbar-width:none]">
         {tabs.map(({ id, label, Icon }) => (
           <button
             key={id}

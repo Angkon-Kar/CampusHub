@@ -14,10 +14,21 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(facebookexternalhit|Facebot|WhatsApp|Twitterbot|LinkedInBot|TelegramBot|Discordbot|Slackbot).*"
+          "value": "(?i).*(facebookexternalhit|facebot|meta-externalagent|whatsapp|twitterbot|linkedinbot|telegrambot|discordbot|slackbot).*"
         }
       ],
       "destination": "/api/og?post=:id"
+    },
+    {
+      "source": "/:username((?!api|assets|icons|cv-guide|post|cgpa|syllabus|resume-checker|reviews|how-to-use|faq|about|contact|privacy|terms|login|register|complete-profile|create-post|edit-post|admin)[^./]+)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(?i).*(facebookexternalhit|facebot|meta-externalagent|whatsapp|twitterbot|linkedinbot|telegrambot|discordbot|slackbot).*"
+        }
+      ],
+      "destination": "/api/og?username=:username"
     },
     {
       "source": "/(.*)",

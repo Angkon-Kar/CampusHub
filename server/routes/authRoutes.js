@@ -214,7 +214,7 @@ router.put('/profile-security', verifyFirebaseToken, async (req, res) => {
         user.avatarUrl = '';
       }
     }
-    if (college) user.college = college;
+    if (college && user.role !== 'moderator') user.college = college;
     if (department) user.department = String(department).trim();
     if (session) user.session = String(session).trim();
 
