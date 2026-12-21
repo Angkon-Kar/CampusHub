@@ -255,7 +255,7 @@ export const ModerationPage = () => {
         <div className="relative group rounded-3xl p-2 bg-gradient-to-br from-indigo-100 via-white to-amber-100/70 border border-slate-200/80 shadow-xl shadow-indigo-900/5">
           <div className="overflow-hidden rounded-2xl bg-white border border-slate-100">
             <img
-              src="/public/moderator-certificate-demo.png"
+              src="/moderator-certificate-demo.png"
               alt="Sample Campus Hub Certificate of Leadership for Campus Leads and Content Moderators"
               loading="lazy"
               className="w-full h-auto object-cover transition-transform duration-500 group-hover:scale-[1.015]"
