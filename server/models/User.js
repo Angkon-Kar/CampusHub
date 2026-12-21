@@ -52,8 +52,13 @@ const userSchema = new mongoose.Schema(
     showAvatarPhoto: { type: Boolean, default: true },
     acceptedTerms: { type: Boolean, required: true, default: false },
     acceptedTermsAt: { type: Date },
+    isBanned: { type: Boolean, default: false },
+    banReason: { type: String, trim: true, maxlength: 200, default: '' },
   },
   { timestamps: true }
 );
+
+userSchema.index({ createdAt: -1 });
+userSchema.index({ college: 1, role: 1 });
 
 export const User = mongoose.model('User', userSchema);
