@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   ResponsiveContainer,
+  AreaChart,
+  Area,
   BarChart,
   Bar,
   XAxis,
@@ -33,6 +35,15 @@ import {
   Star,
   Tags,
   FileText,
+  UploadCloud,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  Eye,
+  Heart,
+  Bookmark,
+  ArrowUpRight,
+  Award,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
@@ -45,6 +56,7 @@ import { EmptyState } from '../components/EmptyState';
 import { ReviewQueue } from '../components/ReviewQueue';
 import { AdminTagsPanel } from '../components/AdminTagsPanel';
 import { AdminTemplatesPanel } from '../components/AdminTemplatesPanel';
+import { AdminCertificatesPanel } from '../components/AdminCertificatesPanel';
 import { COLLEGE_FILTER_OPTIONS } from '../constants/campus';
 
 const SECTIONS = [
@@ -55,6 +67,7 @@ const SECTIONS = [
   { id: 'colleges', label: 'Colleges', Icon: Building2 },
   { id: 'tags', label: 'Tags', Icon: Tags },
   { id: 'templates', label: 'CV Templates', Icon: FileText },
+  { id: 'certificates', label: 'Certificates', Icon: Award },
   { id: 'team', label: 'Team and roles', Icon: Users },
 ];
 
@@ -108,16 +121,34 @@ const fillTimeline = (rows = [], timeframe) => {
       ? date.toLocaleString('en', { weekday: 'short' })
       : `${date.getDate()}/${date.getMonth() + 1}`;
 
-    const { uploads = 0, approved = 0, declined = 0 } = byKey.get(key) || {};
-    return { key, label, uploads, approved, declined };
+    const { uploads = 0, signups = 0, approved = 0, declined = 0 } = byKey.get(key) || {};
+    return { key, label, uploads, signups, approved, declined };
   });
 };
 
-const StatCard = ({ label, value, hint, accent = 'text-slate-900' }) => (
-  <div className="card p-5">
-    <p className="text-sm text-slate-500">{label}</p>
-    <p className={`mt-1.5 text-3xl font-extrabold tracking-tight ${accent}`}>{formatNumber(value)}</p>
-    {hint && <p className="mt-1 text-xs text-slate-400">{hint}</p>}
+const StatCard = ({
+  label,
+  value,
+  hint,
+  accent = 'text-slate-900',
+  barColor = 'bg-slate-200',
+  iconBg = 'bg-slate-100 text-slate-600',
+  Icon,
+}) => (
+  <div className="card relative overflow-hidden p-5 hover:shadow-md transition-shadow">
+    <span className={`absolute inset-x-0 top-0 h-1 ${barColor}`} />
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{label}</p>
+        <p className={`mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight ${accent}`}>{formatNumber(value)}</p>
+        {hint && <p className="mt-1 text-xs text-slate-400 truncate">{hint}</p>}
+      </div>
+      {Icon && (
+        <span className={`shrink-0 grid place-items-center w-9 h-9 rounded-xl ${iconBg}`}>
+          <Icon size={17} />
+        </span>
+      )}
+    </div>
   </div>
 );
 
@@ -218,7 +249,7 @@ const ReviewModal = ({ post, onClose, onReview }) => {
   );
 };
 
-const QueueMobileCard = ({ post, onApprove, onReview, onDelete }) => {
+const QueueMobileCard = ({ post, isAdmin, onApprove, onReview, onDelete }) => {
   const { title, type, status, author, college, department, createdAt, externalLink, unmaskedLink, reports = [] } = post;
   return (
     <div className="p-4 space-y-3">
@@ -258,9 +289,11 @@ const QueueMobileCard = ({ post, onApprove, onReview, onDelete }) => {
           <button type="button" onClick={onReview} className="p-2.5 rounded-lg text-slate-600 bg-slate-100 cursor-pointer" aria-label="Review">
             <MessageSquare size={16} />
           </button>
+          {isAdmin && (
           <button type="button" onClick={onDelete} className="p-2.5 rounded-lg text-rose-500 bg-rose-50 cursor-pointer" aria-label="Delete">
             <Trash2 size={16} />
           </button>
+          )}
         </div>
       </div>
     </div>
@@ -269,10 +302,12 @@ const QueueMobileCard = ({ post, onApprove, onReview, onDelete }) => {
 
 export const AdminDashboardPage = () => {
   const { firebaseUser, dbUser } = useAuth();
+  const isAdmin = dbUser?.role === 'admin';
   const isSuperAdmin = dbUser?.role === 'admin';
 
   const [activeSection, setActiveSection] = useState('overview');
   const [timeframe, setTimeframe] = useState('monthly');
+  const [growthMode, setGrowthMode] = useState('daily');
   const [college, setCollege] = useState('All');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
@@ -289,6 +324,8 @@ export const AdminDashboardPage = () => {
   const [reviewTarget, setReviewTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [roleForm, setRoleForm] = useState({ username: '', newRole: 'moderator' });
+  const [banForm, setBanForm] = useState({ username: '', isBanned: true, reason: '' });
+  const [banSubmitting, setBanSubmitting] = useState(false);
 
   // Debounce the search box
   useEffect(() => {
@@ -440,6 +477,26 @@ export const AdminDashboardPage = () => {
     }
   };
 
+  const handleBanSubmit = async (e) => {
+    e.preventDefault();
+    const { username, isBanned, reason } = banForm;
+    setBanSubmitting(true);
+    try {
+      const token = await firebaseUser.getIdToken();
+      const { message } = await apiRequest('/api/admin/users/ban', {
+        method: 'PUT',
+        token,
+        body: { username, isBanned, reason },
+      });
+      toast.success(message);
+      setBanForm({ username: '', isBanned: true, reason: '' });
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setBanSubmitting(false);
+    }
+  };
+
   if (!data) {
     if (loading) return <DashboardSkeleton />;
     return (
@@ -481,7 +538,7 @@ export const AdminDashboardPage = () => {
         <div className="card p-1.5 lg:p-3 bg-white/95 backdrop-blur">
           <p className="hidden lg:block px-3 pt-2 pb-3 text-sm font-semibold text-slate-900">Admin panel</p>
           <nav className="flex lg:flex-col gap-1 overflow-x-auto [scrollbar-width:none]" aria-label="Admin sections">
-            {SECTIONS.map(({ id, label, Icon }) => (
+            {SECTIONS.filter(({ id }) => isAdmin || id !== 'tags').map(({ id, label, Icon }) => (
               <button
                 key={id}
                 type="button"
@@ -509,7 +566,7 @@ export const AdminDashboardPage = () => {
             ))}
           </nav>
           <p className="hidden lg:block px-3 py-3 mt-2 border-t border-slate-100 text-xs text-slate-400">
-            Signed in as {dbUser.role}
+            Signed in as {dbUser.role}{dbUser.role === 'moderator' ? ` (${dbUser.college})` : ''}
           </p>
         </div>
       </aside>
@@ -517,7 +574,7 @@ export const AdminDashboardPage = () => {
       {/* Content */}
       <div className="space-y-6 min-w-0">
         {/* Filters */}
-        <div className={`flex flex-col md:flex-row gap-3 md:items-center md:justify-between ${activeSection === 'tags' || activeSection === 'templates' ? 'hidden' : ''}`}>
+        <div className={`flex flex-col md:flex-row gap-3 md:items-center md:justify-between ${activeSection === 'tags' || activeSection === 'templates' || activeSection === 'certificates' ? 'hidden' : ''}`}>
           <div className="flex w-full md:w-auto p-1 rounded-xl bg-slate-100 md:self-start">
             {TIMEFRAMES.map(({ id, label }) => (
               <button
@@ -534,7 +591,7 @@ export const AdminDashboardPage = () => {
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3">
-            <select value={college} onChange={(e) => setCollege(e.target.value)} className="input !py-2 sm:w-44 cursor-pointer" aria-label="College">
+            <select value={isAdmin ? college : dbUser.college} disabled={!isAdmin} onChange={(e) => setCollege(e.target.value)} className="input !py-2 sm:w-44 cursor-pointer disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500" aria-label="College">
               {COLLEGE_FILTER_OPTIONS.map((c) => (
                 <option key={c} value={c}>
                   {c === 'All' ? 'All colleges' : c}
@@ -558,32 +615,168 @@ export const AdminDashboardPage = () => {
           {/* OVERVIEW */}
           {activeSection === 'overview' && (
             <>
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <StatCard label="Uploads" value={summaryMetrics.totalPosts} hint={`This ${timeframe.replace('ly', '')} period`} />
-                <StatCard label="Approved" value={summaryMetrics.approvedCount} accent="text-emerald-600" />
-                <StatCard label="Declined" value={summaryMetrics.declinedCount} accent="text-rose-600" />
-                <StatCard label="Pending review" value={queueCount('pending')} accent="text-amber-600" hint="All time, needs action" />
-                <StatCard label="Reported links" value={queueCount('reported')} accent="text-orange-600" hint="All time, needs action" />
-                <StatCard label="Views" value={summaryMetrics.totalViews} />
-                <StatCard label="Love reacts" value={summaryMetrics.totalLoves} accent="text-rose-500" />
-                <StatCard label="Active members" value={activeMembersCount} hint={college === 'All' ? 'All colleges' : college} />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-medium text-slate-500">
+                  Live snapshot across {college === 'All' ? 'all 6 campuses' : college}
+                </p>
+                <Link
+                  to="/community"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+                >
+                  Open public Community &amp; Gaps page <ArrowUpRight size={13} />
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                <StatCard
+                  label="Uploads"
+                  value={summaryMetrics.totalPosts}
+                  hint={`This ${timeframe.replace('ly', '')} period`}
+                  barColor="bg-indigo-500"
+                  iconBg="bg-indigo-50 text-indigo-600"
+                  Icon={UploadCloud}
+                />
+                <StatCard
+                  label="Approved"
+                  value={summaryMetrics.approvedCount}
+                  accent="text-emerald-600"
+                  barColor="bg-emerald-500"
+                  iconBg="bg-emerald-50 text-emerald-600"
+                  Icon={CheckCircle2}
+                />
+                <StatCard
+                  label="Declined"
+                  value={summaryMetrics.declinedCount}
+                  accent="text-rose-600"
+                  barColor="bg-rose-500"
+                  iconBg="bg-rose-50 text-rose-600"
+                  Icon={XCircle}
+                />
+                <StatCard
+                  label="Pending review"
+                  value={queueCount('pending')}
+                  accent="text-amber-600"
+                  hint="All time, needs action"
+                  barColor="bg-amber-500"
+                  iconBg="bg-amber-50 text-amber-600"
+                  Icon={Clock}
+                />
+                <StatCard
+                  label="Reported links"
+                  value={queueCount('reported')}
+                  accent="text-orange-600"
+                  hint="All time, needs action"
+                  barColor="bg-orange-500"
+                  iconBg="bg-orange-50 text-orange-600"
+                  Icon={AlertTriangle}
+                />
+                <StatCard
+                  label="Views"
+                  value={summaryMetrics.totalViews}
+                  barColor="bg-sky-500"
+                  iconBg="bg-sky-50 text-sky-600"
+                  Icon={Eye}
+                />
+                <StatCard
+                  label="Love reacts"
+                  value={summaryMetrics.totalLoves}
+                  accent="text-rose-500"
+                  barColor="bg-pink-500"
+                  iconBg="bg-pink-50 text-pink-600"
+                  Icon={Heart}
+                />
+                <StatCard
+                  label="Bookmarks"
+                  value={summaryMetrics.totalBookmarks || 0}
+                  accent="text-indigo-600"
+                  hint="Total saved posts"
+                  barColor="bg-violet-500"
+                  iconBg="bg-violet-50 text-violet-600"
+                  Icon={Bookmark}
+                />
+                <StatCard
+                  label="Active members"
+                  value={activeMembersCount}
+                  hint={college === 'All' ? 'All colleges' : college}
+                  barColor="bg-teal-500"
+                  iconBg="bg-teal-50 text-teal-600"
+                  Icon={Users}
+                />
               </div>
 
               <section className="card p-6">
-                <h2 className="text-base font-bold text-slate-900">Uploads over time</h2>
-                <p className="text-sm text-slate-500 mb-4">Uploads, approvals and declines in the selected period.</p>
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">Platform growth</h2>
+                    <p className="text-sm text-slate-500">
+                      {growthMode === 'cumulative'
+                        ? 'Cumulative students, uploads and approvals across the selected period.'
+                        : 'Daily student signups, uploads and approvals in the selected period.'}
+                    </p>
+                  </div>
+                  <div className="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setGrowthMode('daily')}
+                      className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                        growthMode === 'daily' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Daily
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setGrowthMode('cumulative')}
+                      className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                        growthMode === 'cumulative' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Cumulative
+                    </button>
+                  </div>
+                </div>
                 <div className="h-64 sm:h-72">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={timeline} margin={{ top: 4, right: 8, left: -16, bottom: 0 }}>
+                    <AreaChart
+                      data={
+                        growthMode === 'cumulative'
+                          ? timeline.reduce((acc, row) => {
+                              const prev = acc[acc.length - 1] || { signups: 0, uploads: 0, approved: 0 };
+                              acc.push({
+                                ...row,
+                                signups: prev.signups + (row.signups || 0),
+                                uploads: prev.uploads + (row.uploads || 0),
+                                approved: prev.approved + (row.approved || 0),
+                              });
+                              return acc;
+                            }, [])
+                          : timeline
+                      }
+                      margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
+                    >
+                      <defs>
+                        <linearGradient id="growthSignups" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#10b981" stopOpacity={0.32} />
+                          <stop offset="95%" stopColor="#10b981" stopOpacity={0.02} />
+                        </linearGradient>
+                        <linearGradient id="growthUploads" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#6366f1" stopOpacity={0.32} />
+                          <stop offset="95%" stopColor="#6366f1" stopOpacity={0.02} />
+                        </linearGradient>
+                        <linearGradient id="growthApproved" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.25} />
+                          <stop offset="95%" stopColor="#f59e0b" stopOpacity={0.02} />
+                        </linearGradient>
+                      </defs>
                       <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                       <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#64748b' }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={18} />
                       <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#64748b' }} tickLine={false} axisLine={false} />
-                      <Tooltip contentStyle={chartTooltipStyle} cursor={{ fill: '#f1f5f9' }} />
+                      <Tooltip contentStyle={chartTooltipStyle} />
                       <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-                      <Bar dataKey="uploads" name="Uploads" fill="#6366f1" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="approved" name="Approved" fill="#10b981" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="declined" name="Declined" fill="#f43f5e" radius={[4, 4, 0, 0]} />
-                    </BarChart>
+                      <Area type="monotone" dataKey="signups" name="Students" stroke="#10b981" strokeWidth={2.5} fill="url(#growthSignups)" />
+                      <Area type="monotone" dataKey="uploads" name="Uploads" stroke="#6366f1" strokeWidth={2.5} fill="url(#growthUploads)" />
+                      <Area type="monotone" dataKey="approved" name="Approved" stroke="#f59e0b" strokeWidth={2} fill="url(#growthApproved)" />
+                    </AreaChart>
                   </ResponsiveContainer>
                 </div>
               </section>
@@ -631,6 +824,188 @@ export const AdminDashboardPage = () => {
                   </div>
                 </section>
               </div>
+
+              {/* Content Gap Matrix (Department x Semester) */}
+              {(() => {
+                const depts = ['CSE', 'EEE', 'CE', 'ME'];
+                const sems = [1, 2, 3, 4, 5, 6, 7, 8];
+                const gapMap = new Map(
+                  (data.contentGap || []).map((row) => [`${row.department}-${row.semester}`, row.count])
+                );
+                let emptySlots = 0;
+                depts.forEach((d) =>
+                  sems.forEach((s) => {
+                    if ((gapMap.get(`${d}-${s}`) || 0) === 0) emptySlots += 1;
+                  })
+                );
+                return (
+                  <section className="card p-6 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-base font-bold text-slate-900">Content gap (Department &times; Semester)</h2>
+                        <p className="text-sm text-slate-500">
+                          Approved study resources per semester &mdash;{' '}
+                          <span className="font-semibold text-rose-600">{emptySlots} of 32</span> slots still have 0 posts.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3 text-xs text-slate-500">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-rose-400" /> 0 (Need notes)
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-amber-400" /> 1&ndash;2
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> 3+
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs sm:text-sm border-collapse">
+                        <thead>
+                          <tr className="text-slate-500 border-b border-slate-200">
+                            <th className="py-2 pr-3 text-left font-semibold">Dept</th>
+                            {sems.map((s) => (
+                              <th key={s} className="py-2 px-2 text-center font-semibold">
+                                Sem {s}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {depts.map((dept) => (
+                            <tr key={dept}>
+                              <td className="py-2.5 pr-3 font-bold text-slate-900">{dept}</td>
+                              {sems.map((sem) => {
+                                const count = gapMap.get(`${dept}-${sem}`) || 0;
+                                const cellStyle =
+                                  count === 0
+                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                    : count <= 2
+                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                    : 'bg-emerald-50 text-emerald-700 border-emerald-200';
+                                return (
+                                  <td key={sem} className="py-2 px-1.5 text-center">
+                                    <span
+                                      className={`inline-flex items-center justify-center min-w-8 px-2 py-1 rounded-lg border font-semibold ${cellStyle}`}
+                                    >
+                                      {count}
+                                    </span>
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                );
+              })()}
+
+              {/* Activation Funnel + College Students vs Posts */}
+              <div className="grid lg:grid-cols-2 gap-6">
+                <section className="card p-6 space-y-4">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">Student activation funnel</h2>
+                    <p className="text-sm text-slate-500">How many registered students bookmark or contribute resources.</p>
+                  </div>
+                  {(() => {
+                    const funnel = data.activationFunnel || {};
+                    const total = funnel.totalStudents || 0;
+                    const steps = [
+                      { label: 'Registered students', count: total, color: 'bg-indigo-600' },
+                      { label: 'Saved ≥1 bookmark', count: funnel.bookmarkers || 0, color: 'bg-sky-500' },
+                      { label: 'Published ≥1 post', count: funnel.contributors || 0, color: 'bg-emerald-500' },
+                    ];
+                    return (
+                      <div className="space-y-4 pt-1">
+                        {steps.map(({ label, count, color }) => {
+                          const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+                          return (
+                            <div key={label} className="space-y-1.5">
+                              <div className="flex justify-between text-sm">
+                                <span className="font-medium text-slate-700">{label}</span>
+                                <span className="font-semibold text-slate-900">
+                                  {formatNumber(count)} <span className="text-xs font-normal text-slate-500">({pct}%)</span>
+                                </span>
+                              </div>
+                              <div className="h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                                <div className={`h-full rounded-full ${color} transition-all`} style={{ width: `${pct}%` }} />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
+                </section>
+
+                <section className="card p-6">
+                  <h2 className="text-base font-bold text-slate-900">Students vs Posts by college</h2>
+                  <p className="text-sm text-slate-500 mb-3">Spot campuses with students who haven&apos;t started uploading yet.</p>
+                  <div className="h-56">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={(() => {
+                          const postMap = new Map((collegeBreakdown || []).map((c) => [c.college, c.posts || 0]));
+                          const studMap = new Map((data.collegeStudents || []).map((c) => [c.college, c.students || 0]));
+                          return ['SIMT', 'MEC', 'FEC', 'BEC', 'NITER', 'SHEC'].map((c) => ({
+                            college: c,
+                            students: studMap.get(c) || 0,
+                            posts: postMap.get(c) || 0,
+                          }));
+                        })()}
+                        margin={{ top: 8, right: 8, left: -18, bottom: 0 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                        <XAxis dataKey="college" tick={{ fontSize: 12, fill: '#64748b' }} tickLine={false} axisLine={false} />
+                        <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#64748b' }} tickLine={false} axisLine={false} />
+                        <Tooltip contentStyle={chartTooltipStyle} />
+                        <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
+                        <Bar dataKey="students" name="Students" fill="#10b981" radius={[6, 6, 0, 0]} />
+                        <Bar dataKey="posts" name="Posts" fill="#6366f1" radius={[6, 6, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </section>
+              </div>
+
+              {/* Top 5 Most Viewed Resources */}
+              {(data.topPosts || []).length > 0 && (
+                <section className="card p-6 space-y-4">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">Top performing resources</h2>
+                    <p className="text-sm text-slate-500">Most viewed approved posts across the platform.</p>
+                  </div>
+                  <div className="divide-y divide-slate-100">
+                    {data.topPosts.map((post, i) => (
+                      <div key={post._id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                        <div className="min-w-0 flex items-center gap-3">
+                          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-xs font-bold text-indigo-700">
+                            #{i + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <Link to={`/post/${post._id}`} className="text-sm font-semibold text-slate-900 hover:text-indigo-600 truncate block">
+                              {post.title}
+                            </Link>
+                            <p className="text-xs text-slate-500">
+                              {post.college} &middot; {post.department}
+                              {post.semester ? ` · Sem ${post.semester}` : ''}
+                              {post.subjectCode ? ` · ${post.subjectCode}` : ''}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-4 text-xs font-semibold text-slate-600 shrink-0">
+                          <span>{formatNumber(post.views)} views</span>
+                          <span className="text-rose-500">{formatNumber(post.loves)} loves</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
             </>
           )}
 
@@ -675,6 +1050,7 @@ export const AdminDashboardPage = () => {
                       <QueueMobileCard
                         key={post._id}
                         post={post}
+                        isAdmin={isAdmin}
                         onApprove={() => handleReview(post, 'approved', post.adminComment || '', '')}
                         onReview={() => setReviewTarget(post)}
                         onDelete={() => setDeleteTarget(post)}
@@ -713,6 +1089,14 @@ export const AdminDashboardPage = () => {
                               </td>
                               <td className="px-3 py-4 whitespace-nowrap space-y-1">
                                 <StatusBadge status={status} />
+                                {post.moderationHistory?.length > 0 && (() => {
+                                  const last = post.moderationHistory[post.moderationHistory.length - 1];
+                                  return (
+                                    <p className="text-[11px] text-slate-400">
+                                      by @{last.byUsername || 'staff'}
+                                    </p>
+                                  );
+                                })()}
                                 {reports.length > 0 && (
                                   <p className="text-xs text-orange-600 flex items-center gap-1">
                                     <AlertTriangle size={12} /> {reports.length} report{reports.length > 1 ? 's' : ''}
@@ -754,14 +1138,16 @@ export const AdminDashboardPage = () => {
                                   >
                                     <MessageSquare size={16} />
                                   </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setDeleteTarget(post)}
-                                    className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 transition cursor-pointer"
-                                    title="Delete permanently"
-                                  >
-                                    <Trash2 size={16} />
-                                  </button>
+                                  {isAdmin && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setDeleteTarget(post)}
+                                      className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 transition cursor-pointer"
+                                      title="Delete permanently"
+                                    >
+                                      <Trash2 size={16} />
+                                    </button>
+                                  )}
                                 </div>
                               </td>
                             </tr>
@@ -918,10 +1304,11 @@ export const AdminDashboardPage = () => {
           )}
 
           {/* TAGS */}
-          {activeSection === 'tags' && <AdminTagsPanel />}
+          {activeSection === 'tags' && isAdmin && <AdminTagsPanel />}
 
           {/* CV TEMPLATES */}
           {activeSection === 'templates' && <AdminTemplatesPanel />}
+          {activeSection === 'certificates' && isAdmin && <AdminCertificatesPanel staffMembers={staffMembers} />}
 
           {/* TEAM AND ROLES */}
           {activeSection === 'team' && (
@@ -952,36 +1339,82 @@ export const AdminDashboardPage = () => {
               </section>
 
               {isSuperAdmin ? (
-                <form onSubmit={handleRoleChange} className="card p-6 space-y-4">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900">Change a user's role</h2>
-                    <p className="text-sm text-slate-500 mt-1">Only super admins can promote or demote moderators.</p>
-                  </div>
-                  <div className="grid sm:grid-cols-[1fr_180px_auto] gap-3">
-                    <input
-                      type="text"
-                      placeholder="Username, e.g. angkonkar"
-                      value={roleForm.username}
-                      onChange={(e) => setRoleForm((prev) => ({ ...prev, username: e.target.value }))}
-                      required
-                      className="input"
-                    />
-                    <select
-                      value={roleForm.newRole}
-                      onChange={(e) => setRoleForm((prev) => ({ ...prev, newRole: e.target.value }))}
-                      className="input cursor-pointer"
-                    >
-                      <option value="student">Student</option>
-                      <option value="moderator">Moderator</option>
-                      <option value="admin">Admin</option>
-                    </select>
-                    <button type="submit" className="btn-primary">
-                      Update role
-                    </button>
-                  </div>
-                </form>
+                <div className="space-y-6">
+                  <form onSubmit={handleRoleChange} className="card p-6 space-y-4">
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900">Change a user's role</h2>
+                      <p className="text-sm text-slate-500 mt-1">Only super admins can promote or demote moderators.</p>
+                    </div>
+                    <div className="grid sm:grid-cols-[1fr_180px_auto] gap-3">
+                      <input
+                        type="text"
+                        placeholder="Username, e.g. angkonkar"
+                        value={roleForm.username}
+                        onChange={(e) => setRoleForm((prev) => ({ ...prev, username: e.target.value }))}
+                        required
+                        className="input"
+                      />
+                      <select
+                        value={roleForm.newRole}
+                        onChange={(e) => setRoleForm((prev) => ({ ...prev, newRole: e.target.value }))}
+                        className="input cursor-pointer"
+                      >
+                        <option value="student">Student</option>
+                        <option value="moderator">Moderator</option>
+                        <option value="admin">Admin</option>
+                      </select>
+                      <button type="submit" className="btn-primary">
+                        Update role
+                      </button>
+                    </div>
+                  </form>
+
+                  <form onSubmit={handleBanSubmit} className="card p-6 space-y-4">
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900">Suspend or reinstate a user</h2>
+                      <p className="text-sm text-slate-500 mt-1">
+                        Suspended accounts cannot upload posts, submit reviews, love, bookmark, or report content.
+                      </p>
+                    </div>
+                    <div className="grid sm:grid-cols-[1fr_190px_auto] gap-3">
+                      <input
+                        type="text"
+                        placeholder="Username, e.g. spammer123"
+                        value={banForm.username}
+                        onChange={(e) => setBanForm((prev) => ({ ...prev, username: e.target.value }))}
+                        required
+                        className="input"
+                      />
+                      <select
+                        value={banForm.isBanned ? 'ban' : 'unban'}
+                        onChange={(e) => setBanForm((prev) => ({ ...prev, isBanned: e.target.value === 'ban' }))}
+                        className="input cursor-pointer"
+                      >
+                        <option value="ban">Suspend account</option>
+                        <option value="unban">Reinstate account</option>
+                      </select>
+                      <button
+                        type="submit"
+                        disabled={banSubmitting}
+                        className={banForm.isBanned ? 'btn-danger' : 'btn-primary'}
+                      >
+                        {banSubmitting ? 'Saving...' : banForm.isBanned ? 'Suspend user' : 'Reinstate user'}
+                      </button>
+                    </div>
+                    {banForm.isBanned && (
+                      <input
+                        type="text"
+                        maxLength={200}
+                        placeholder="Optional reason shown to the user (e.g. Repeated spam uploads)"
+                        value={banForm.reason}
+                        onChange={(e) => setBanForm((prev) => ({ ...prev, reason: e.target.value }))}
+                        className="input"
+                      />
+                    )}
+                  </form>
+                </div>
               ) : (
-                <p className="text-sm text-slate-500">Role changes are available to super admins only.</p>
+                <p className="text-sm text-slate-500">Role changes and account suspensions are available to super admins only.</p>
               )}
             </>
           )}

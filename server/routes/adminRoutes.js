@@ -8,6 +8,7 @@ import { verifyFirebaseToken } from '../middlewares/authMiddleware.js';
 import { requireRole } from '../middlewares/roleMiddleware.js';
 import { inspectLink, linkErrorResponse } from '../middlewares/linkValidator.js';
 import { sendServerError } from '../utils/httpError.js';
+import { Notification } from '../models/Notification.js';
 import { notifyUser } from '../utils/notify.js';
 import { normalizeLinkKey } from '../utils/linkKey.js';
 import { sendPushToUser } from '../utils/pushService.js';
@@ -17,6 +18,8 @@ const router = express.Router();
 const escapeRegex = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const QUEUE_STATUSES = ['pending', 'reported', 'declined', 'approved'];
+const resolveScopedCollege = (req, requestedCollege) =>
+  req.adminUser?.role === 'moderator' ? req.adminUser.college : requestedCollege;
 const DAYS_BY_TIMEFRAME = { weekly: 7, monthly: 30, yearly: 365 };
 
 // College + search filter shared by the analytics and the moderation queue
@@ -72,11 +75,12 @@ router.get('/analytics', verifyFirebaseToken, requireRole(['admin', 'moderator']
 
     const periodMatch = { createdAt: { $gte: startDate } };
     const countIf = (status) => ({ $sum: { $cond: [{ $eq: ['$status', status] }, 1, 0] } });
-    const userFilter = college && college !== 'All' ? { college: String(college) } : {};
+    const scopedCollege = resolveScopedCollege(req, college);
+    const userFilter = scopedCollege && scopedCollege !== 'All' ? { college: String(scopedCollege) } : {};
 
-    const [[facets], activeMembersCount, staffMembers, pendingReviews] = await Promise.all([
+    const [[facets], activeMembersCount, staffMembers, pendingReviews, [bookmarkAgg], signupTimeline, contentGapRows, collegeUsersRows, [activationAgg], distinctAuthors, topPosts] = await Promise.all([
       Post.aggregate([
-        { $match: buildPostMatch(college, search) },
+        { $match: buildPostMatch(scopedCollege, search) },
         { $addFields: { loveCount: { $size: { $ifNull: ['$lovedBy', []] } } } },
         {
           $facet: {
@@ -154,6 +158,70 @@ router.get('/analytics', verifyFirebaseToken, requireRole(['admin', 'moderator']
         .select('fullName username email college role')
         .lean(),
       Review.countDocuments({ status: 'pending' }),
+      User.aggregate([
+        { $match: userFilter },
+        { $group: { _id: null, totalBookmarks: { $sum: { $size: { $ifNull: ['$bookmarks', []] } } } } },
+      ]),
+      User.aggregate([
+        { $match: { ...userFilter, createdAt: { $gte: startDate } } },
+        {
+          $group: {
+            _id: { $dateToString: { format: dateFormat, date: '$createdAt', timezone } },
+            signups: { $sum: 1 },
+          },
+        },
+      ]),
+      Post.aggregate([
+        {
+          $match: {
+            ...buildPostMatch(scopedCollege, ''),
+            status: 'approved',
+            department: { $in: ['CSE', 'EEE', 'CE', 'ME'] },
+            semester: { $gte: 1, $lte: 8 },
+          },
+        },
+        { $group: { _id: { department: '$department', semester: '$semester' }, count: { $sum: 1 } } },
+      ]),
+      User.aggregate([
+        { $match: userFilter },
+        { $group: { _id: '$college', students: { $sum: 1 } } },
+      ]),
+      User.aggregate([
+        { $match: userFilter },
+        {
+          $group: {
+            _id: null,
+            totalStudents: { $sum: 1 },
+            bookmarkers: { $sum: { $cond: [{ $gt: [{ $size: { $ifNull: ['$bookmarks', []] } }, 0] }, 1, 0] } },
+            contributors: {
+              $sum: {
+                $cond: [
+                  {
+                    $gt: [
+                      {
+                        $add: [
+                          { $ifNull: ['$stats.articlesCount', 0] },
+                          { $ifNull: ['$stats.resourcesCount', 0] },
+                          { $ifNull: ['$stats.projectsCount', 0] },
+                        ],
+                      },
+                      0,
+                    ],
+                  },
+                  1,
+                  0,
+                ],
+              },
+            },
+          },
+        },
+      ]),
+      Post.distinct('author', { ...buildPostMatch(scopedCollege, ''), status: 'approved' }),
+      Post.find({ ...buildPostMatch(scopedCollege, ''), status: 'approved' })
+        .sort({ views: -1 })
+        .limit(5)
+        .select('title department semester subjectCode views lovedBy college')
+        .lean(),
     ]);
 
     const [period = {}] = facets.period;
@@ -167,6 +235,7 @@ router.get('/analytics', verifyFirebaseToken, requireRole(['admin', 'moderator']
       reportedCount: 0,
       totalViews: 0,
       totalLoves: 0,
+      totalBookmarks: bookmarkAgg?.totalBookmarks || 0,
       ...periodCounts,
       byType: facets.byType.reduce((acc, { _id, count }) => ({ ...acc, [_id]: count }), {
         resource: 0,
@@ -189,15 +258,41 @@ router.get('/analytics', verifyFirebaseToken, requireRole(['admin', 'moderator']
       pendingReviews,
       summaryMetrics,
       queueCounts,
-      timeline: facets.timeline.map(({ _id, uploads, approved, declined }) => ({
-        key: _id,
-        uploads,
-        approved,
-        declined,
-      })),
+      timeline: (() => {
+        const byKey = new Map();
+        facets.timeline.forEach(({ _id, uploads, approved, declined }) => {
+          byKey.set(_id, { key: _id, uploads, approved, declined, signups: 0 });
+        });
+        signupTimeline.forEach(({ _id, signups }) => {
+          const existing = byKey.get(_id) || { key: _id, uploads: 0, approved: 0, declined: 0, signups: 0 };
+          byKey.set(_id, { ...existing, signups });
+        });
+        return Array.from(byKey.values());
+      })(),
       collegeBreakdown: facets.colleges.map(({ _id, posts, views, loves }) => ({ college: _id, posts, views, loves })),
       topContributors: facets.contributors,
       staffMembers,
+      contentGap: contentGapRows.map(({ _id, count }) => ({
+        department: _id.department,
+        semester: _id.semester,
+        count,
+      })),
+      collegeStudents: collegeUsersRows.map(({ _id, students }) => ({ college: _id, students })),
+      activationFunnel: {
+        totalStudents: activationAgg?.totalStudents || 0,
+        bookmarkers: activationAgg?.bookmarkers || 0,
+        contributors: distinctAuthors.length,
+      },
+      topPosts: topPosts.map(({ _id, title, department, semester, subjectCode, views, lovedBy = [], college: postCollege }) => ({
+        _id,
+        title,
+        department,
+        semester,
+        subjectCode,
+        college: postCollege,
+        views: views || 0,
+        loves: lovedBy.length,
+      })),
     });
   } catch (error) {
     sendServerError(res, error);
@@ -209,7 +304,8 @@ router.get('/posts', verifyFirebaseToken, requireRole(['admin', 'moderator']), a
   const { status = 'pending', college = 'All', search = '', page = '1', limit = '15' } = req.query;
 
   try {
-    const match = buildPostMatch(college, search);
+    const scopedCollege = resolveScopedCollege(req, college);
+    const match = buildPostMatch(scopedCollege, search);
     if (QUEUE_STATUSES.includes(status)) match.status = status; // "all" = no status filter
 
     const safePage = Math.max(1, parseInt(page, 10) || 1);
@@ -254,6 +350,13 @@ router.patch('/posts/:id/review', verifyFirebaseToken, requireRole(['admin', 'mo
     const post = await Post.findById(id).populate('author', 'username');
     if (!post) return res.status(404).json({ message: 'Post not found!' });
 
+    if (req.adminUser.role === 'moderator' && post.college !== req.adminUser.college) {
+      return res.status(403).json({
+        success: false,
+        message: `Moderators can only review posts from their own college (${req.adminUser.college}).`,
+      });
+    }
+
     const previousStatus = post.status;
     const previousComment = post.adminComment || '';
 
@@ -277,6 +380,19 @@ router.patch('/posts/:id/review', verifyFirebaseToken, requireRole(['admin', 'mo
     // Approving again clears the old reports
     if (status === 'approved') post.reports = [];
 
+    // Record who approved/declined (keep last 5 actions to stay lightweight)
+    post.moderationHistory = [
+      ...(post.moderationHistory || []),
+      {
+        by: req.adminUser._id,
+        byUsername: req.adminUser.username,
+        byCollege: req.adminUser.college,
+        action: status,
+        note: post.adminComment,
+        at: new Date(),
+      },
+    ].slice(-5);
+
     await post.save();
     await notifyAuthor(post, previousStatus, previousComment);
 
@@ -290,9 +406,40 @@ router.patch('/posts/:id/review', verifyFirebaseToken, requireRole(['admin', 'mo
           : post.adminComment
           ? `"${post.title}": ${post.adminComment}`
           : `"${post.title}" was declined. Open your profile to see why.`,
-        url: isApproved ? '/' : `/${post.author.username}?tab=status`,
+        url: isApproved ? `/post/${post._id}` : `/${post.author.username}?tab=status`,
         tag: `post-${post._id}`,
       });
+    }
+
+    // Notify students in the same department when a new resource/post goes live
+    if (previousStatus !== 'approved' && status === 'approved' && ['CSE', 'EEE', 'CE', 'ME'].includes(post.department)) {
+      const deptUsers = await User.find({
+        department: post.department,
+        isBanned: { $ne: true },
+        ...(post.author?._id ? { _id: { $ne: post.author._id } } : {}),
+      })
+        .select('_id')
+        .limit(300)
+        .lean();
+
+      if (deptUsers.length > 0) {
+        const semLabel = post.semester ? ` (Sem ${post.semester})` : '';
+        const notifTitle = `New ${post.department}${semLabel} ${post.type || 'resource'}`.slice(0, 150);
+        const notifMsg = `"${post.title}" was just shared.`.slice(0, 300);
+
+        Notification.insertMany(
+          deptUsers.map(({ _id }) => ({
+            user: _id,
+            type: 'new_resource',
+            post: post._id,
+            title: notifTitle,
+            message: notifMsg,
+          })),
+          { ordered: false }
+        ).catch((err) => console.warn('Dept notification insert failed:', err.message));
+
+        // Kept in-app under the secondary Department tab so phone push stays spam-free
+      }
     }
 
     res.status(200).json({
@@ -306,7 +453,7 @@ router.patch('/posts/:id/review', verifyFirebaseToken, requireRole(['admin', 'mo
 });
 
 // ৪. Permanently Delete Malicious or Expired Post (DELETE /api/admin/posts/:id)
-router.delete('/posts/:id', verifyFirebaseToken, requireRole(['admin', 'moderator']), async (req, res) => {
+router.delete('/posts/:id', verifyFirebaseToken, requireRole(['admin']), async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid post id!' });
     const deleted = await Post.findByIdAndDelete(req.params.id);
@@ -364,20 +511,45 @@ router.patch('/reviews/:id/review', verifyFirebaseToken, requireRole(['admin', '
     if (!review) return res.status(404).json({ message: 'Review not found!' });
 
     const previousStatus = review.status;
+    const previousComment = review.adminComment || '';
     review.status = status;
     review.adminComment = String(adminComment).trim().slice(0, 500);
     await review.save();
 
-    if (status !== previousStatus && (status === 'approved' || status === 'declined')) {
-      const note = review.adminComment ? ` Moderator note: ${review.adminComment}` : '';
+    const statusChanged = status !== previousStatus && (status === 'approved' || status === 'declined');
+    const replyChanged = Boolean(review.adminComment) && review.adminComment !== previousComment && status === 'approved';
+
+    if (statusChanged) {
+      const note = review.adminComment ? ` Reply: ${review.adminComment}` : '';
+      const msg =
+        status === 'approved'
+          ? `Your review was approved and is now on the Reviews page. Thank you!${note}`
+          : `Your review was not approved.${note}`;
       await notifyUser({
         user: review.user,
         type: status === 'approved' ? 'review_approved' : 'review_declined',
-        title: 'Your review',
-        message:
-          status === 'approved'
-            ? `Your review was approved and is now on the Reviews page. Thank you!${note}`
-            : `Your review was not approved.${note}`,
+        title: status === 'approved' ? 'Your review is live!' : 'Review update',
+        message: msg,
+      });
+      sendPushToUser(review.user, {
+        title: status === 'approved' ? 'Your review is live! ⭐' : 'Update on your review',
+        body: msg,
+        url: '/reviews',
+        tag: `review-${review._id}`,
+      });
+    } else if (replyChanged) {
+      const msg = `Campus Hub Team replied: "${review.adminComment}"`;
+      await notifyUser({
+        user: review.user,
+        type: 'review_reply',
+        title: 'Team replied to your review',
+        message: msg,
+      });
+      sendPushToUser(review.user, {
+        title: 'Campus Hub Team replied to your review',
+        body: review.adminComment,
+        url: '/reviews',
+        tag: `review-reply-${review._id}`,
       });
     }
 
@@ -387,7 +559,7 @@ router.patch('/reviews/:id/review', verifyFirebaseToken, requireRole(['admin', '
   }
 });
 
-router.delete('/reviews/:id', verifyFirebaseToken, requireRole(['admin', 'moderator']), async (req, res) => {
+router.delete('/reviews/:id', verifyFirebaseToken, requireRole(['admin']), async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid review id!' });
     const deleted = await Review.findByIdAndDelete(req.params.id);
@@ -422,6 +594,51 @@ router.put('/users/role', verifyFirebaseToken, requireRole(['admin']), async (re
       success: true,
       message: `@${targetUser.username} is now assigned as ${newRole.toUpperCase()}!`,
       user: targetUser,
+    });
+  } catch (error) {
+    sendServerError(res, error);
+  }
+});
+
+
+// ৭. Ban or Unban a User (PUT /api/admin/users/ban) - Strictly Super Admin Only
+router.put('/users/ban', verifyFirebaseToken, requireRole(['admin']), async (req, res) => {
+  const { username = '', isBanned = true, reason = '' } = req.body;
+  const cleanUsername = String(username).toLowerCase().trim();
+  const cleanReason = String(reason).trim().slice(0, 200);
+
+  if (!cleanUsername) {
+    return res.status(400).json({ message: 'Username is required!' });
+  }
+
+  if (cleanUsername === req.adminUser.username) {
+    return res.status(400).json({ message: 'You cannot suspend your own account!' });
+  }
+
+  try {
+    const targetUser = await User.findOne({ username: cleanUsername });
+    if (!targetUser) {
+      return res.status(404).json({ message: `User @${username} not found!` });
+    }
+    if (targetUser.role === 'admin') {
+      return res.status(403).json({ message: 'Admin accounts cannot be suspended.' });
+    }
+
+    targetUser.isBanned = Boolean(isBanned);
+    targetUser.banReason = targetUser.isBanned ? cleanReason : '';
+    await targetUser.save();
+
+    res.status(200).json({
+      success: true,
+      message: targetUser.isBanned
+        ? `@${targetUser.username} has been suspended.`
+        : `@${targetUser.username} has been reinstated.`,
+      user: {
+        _id: targetUser._id,
+        username: targetUser.username,
+        isBanned: targetUser.isBanned,
+        banReason: targetUser.banReason,
+      },
     });
   } catch (error) {
     sendServerError(res, error);
