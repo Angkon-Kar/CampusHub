@@ -136,6 +136,9 @@ export const Footer = () => {
               <FooterLink to="/resume-checker">Resume ATS checker</FooterLink>
             </li>
             <li>
+              <FooterLink to="/community">Community &amp; gaps</FooterLink>
+            </li>
+            <li>
               <FooterLink to="/reviews">Student reviews</FooterLink>
             </li>
           </ul>
@@ -189,6 +192,9 @@ export const Footer = () => {
             </li>
             <li>
               <FooterLink to="/about">About us</FooterLink>
+            </li>
+            <li>
+              <FooterLink to="/moderators">Become a moderator</FooterLink>
             </li>
             <li>
               <FooterLink to="/terms">Terms &amp; conditions</FooterLink>

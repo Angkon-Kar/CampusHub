@@ -5,7 +5,7 @@ import sanitizeHtml from 'sanitize-html';
 import { Post, POST_TYPES, FONTS } from '../models/Post.js';
 import { User, COLLEGES, DEPARTMENTS, SESSIONS } from '../models/User.js';
 import { Notification } from '../models/Notification.js';
-import { verifyFirebaseToken, optionalFirebaseToken, requireVerifiedEmail } from '../middlewares/authMiddleware.js';
+import { verifyFirebaseToken, optionalFirebaseToken, requireVerifiedEmail, requireNotBanned } from '../middlewares/authMiddleware.js';
 import { validateAndUnmaskLink, inspectLink, linkErrorResponse } from '../middlewares/linkValidator.js';
 import { sendServerError } from '../utils/httpError.js';
 import { notifyUser } from '../utils/notify.js';
@@ -362,6 +362,116 @@ router.get('/bookmarks/me', verifyFirebaseToken, async (req, res) => {
   }
 });
 
+
+// 15-minute in-memory cache for public /community page (0 extra DB storage)
+const COMMUNITY_CACHE_MS = 15 * 60 * 1000;
+let communityStatsCache = { data: null, builtAt: 0 };
+
+// 2c. Public community stats: content gap matrix + top contributors + college breakdown
+router.get('/community-stats', async (req, res) => {
+  try {
+    if (communityStatsCache.data && Date.now() - communityStatsCache.builtAt < COMMUNITY_CACHE_MS) {
+      res.set('Cache-Control', 'public, max-age=300');
+      return res.status(200).json(communityStatsCache.data);
+    }
+
+    const [contentGapRows, topContributors, [totalsAgg], collegeRows] = await Promise.all([
+      Post.aggregate([
+        {
+          $match: {
+            status: 'approved',
+            department: { $in: ['CSE', 'EEE', 'CE', 'ME'] },
+            semester: { $gte: 1, $lte: 8 },
+          },
+        },
+        { $group: { _id: { department: '$department', semester: '$semester' }, count: { $sum: 1 } } },
+      ]),
+      Post.aggregate([
+        { $match: { status: 'approved', author: { $ne: null } } },
+        {
+          $group: {
+            _id: '$author',
+            approvedPosts: { $sum: 1 },
+            studentsHelped: { $sum: { $ifNull: ['$views', 0] } },
+            totalLoves: { $sum: { $size: { $ifNull: ['$lovedBy', []] } } },
+          },
+        },
+        {
+          $lookup: {
+            from: 'users',
+            localField: '_id',
+            foreignField: '_id',
+            as: 'authorDoc',
+          },
+        },
+        { $unwind: '$authorDoc' },
+        { $match: { 'authorDoc.isBanned': { $ne: true } } },
+        { $sort: { approvedPosts: -1, totalLoves: -1, studentsHelped: -1 } },
+        { $limit: 12 },
+        {
+          $project: {
+            _id: '$authorDoc._id',
+            fullName: '$authorDoc.fullName',
+            username: '$authorDoc.username',
+            college: '$authorDoc.college',
+            department: '$authorDoc.department',
+            badges: '$authorDoc.badges',
+            avatarColor: '$authorDoc.avatarColor',
+            avatarUrl: '$authorDoc.avatarUrl',
+            approvedPosts: 1,
+            studentsHelped: 1,
+            totalLoves: 1,
+          },
+        },
+      ]),
+      Post.aggregate([
+        { $match: { status: 'approved' } },
+        {
+          $group: {
+            _id: null,
+            totalApprovedPosts: { $sum: 1 },
+            totalStudentsHelped: { $sum: { $ifNull: ['$views', 0] } },
+            totalLoves: { $sum: { $size: { $ifNull: ['$lovedBy', []] } } },
+          },
+        },
+      ]),
+      Post.aggregate([
+        { $match: { status: 'approved', college: { $in: COLLEGES } } },
+        {
+          $group: {
+            _id: '$college',
+            posts: { $sum: 1 },
+            views: { $sum: { $ifNull: ['$views', 0] } },
+          },
+        },
+      ]),
+    ]);
+
+    const payload = {
+      success: true,
+      contentGap: contentGapRows.map(({ _id, count }) => ({
+        department: _id.department,
+        semester: _id.semester,
+        count,
+      })),
+      topContributors,
+      collegeStats: collegeRows.map(({ _id, posts, views }) => ({ college: _id, posts, views })),
+      totals: {
+        totalApprovedPosts: totalsAgg?.totalApprovedPosts || 0,
+        totalStudentsHelped: totalsAgg?.totalStudentsHelped || 0,
+        totalLoves: totalsAgg?.totalLoves || 0,
+      },
+      cachedAt: new Date().toISOString(),
+    };
+
+    communityStatsCache = { data: payload, builtAt: Date.now() };
+    res.set('Cache-Control', 'public, max-age=300');
+    res.status(200).json(payload);
+  } catch (err) {
+    sendServerError(res, err);
+  }
+});
+
 // 3a. Similar / related approved posts scored by subject, shared tags, department and type
 router.get('/:id/related', async (req, res) => {
   const { id } = req.params;
@@ -481,7 +591,7 @@ router.get('/:id', optionalFirebaseToken, async (req, res) => {
 });
 
 // 4. Edit and resubmit (author only). Every edit sends the post back to the review queue.
-router.patch('/:id', verifyFirebaseToken, requireVerifiedEmail, async (req, res) => {
+router.patch('/:id', verifyFirebaseToken, requireNotBanned, requireVerifiedEmail, async (req, res) => {
   const { id } = req.params;
   const { uid } = req.firebaseUser;
   if (!mongoose.isValidObjectId(id)) return res.status(400).json({ message: 'Invalid post id!' });
@@ -610,7 +720,7 @@ router.post('/:id/view', optionalFirebaseToken, async (req, res) => {
 });
 
 // 7. Love react toggle (every step is one atomic update, so double clicks cannot race)
-router.post('/:id/love', verifyFirebaseToken, async (req, res) => {
+router.post('/:id/love', verifyFirebaseToken, requireNotBanned, async (req, res) => {
   const { id } = req.params;
   const { uid } = req.firebaseUser;
   if (!mongoose.isValidObjectId(id)) return res.status(400).json({ message: 'Invalid post id!' });
@@ -642,7 +752,7 @@ router.post('/:id/love', verifyFirebaseToken, async (req, res) => {
 });
 
 // 7b. Toggle bookmark (save/unsave post)
-router.post('/:id/bookmark', verifyFirebaseToken, async (req, res) => {
+router.post('/:id/bookmark', verifyFirebaseToken, requireNotBanned, async (req, res) => {
   const { id } = req.params;
   const { uid } = req.firebaseUser;
   if (!mongoose.isValidObjectId(id)) return res.status(400).json({ message: 'Invalid post id!' });
@@ -676,7 +786,7 @@ router.post('/:id/bookmark', verifyFirebaseToken, async (req, res) => {
 });
 
 // 8. Report broken/expired link -> admin queue ('reported')
-router.post('/:id/report', verifyFirebaseToken, async (req, res) => {
+router.post('/:id/report', verifyFirebaseToken, requireNotBanned, async (req, res) => {
   const { id } = req.params;
   const { reason = '' } = req.body;
   const { uid } = req.firebaseUser;

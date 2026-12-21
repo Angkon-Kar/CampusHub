@@ -4,7 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { 
   PlusCircle, ShieldCheck, LogOut, Menu, X, Compass, 
-  UserRound, Calculator, ListChecks, MessageSquareHeart, ScanSearch, FileText, ChevronDown 
+  UserRound, Calculator, ListChecks, MessageSquareHeart, ScanSearch, FileText, ChevronDown, Trophy 
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { Brand } from './Brand';
@@ -146,14 +146,14 @@ export const Navbar = () => {
     'flex items-center gap-3 px-3 py-3 rounded-xl text-[15px] font-medium text-slate-700 hover:bg-slate-100 transition';
 
   return (
-    <header 
-      className={`sticky top-0 z-40 transition-all duration-300 ${
-        isScrolled 
-          ? 'bg-white/80 backdrop-blur-xl border-b border-slate-200/80 shadow-sm shadow-indigo-900/5 py-0' 
-          : 'bg-white/0 border-b border-transparent py-1' // পেজের উপরে থাকলে স্বচ্ছ
+    <header
+      className={`sticky top-0 z-40 transition-colors duration-200 ${
+        isScrolled
+          ? 'bg-white/95 md:bg-white/85 md:backdrop-blur-md border-b border-slate-200/80 shadow-sm shadow-indigo-900/5'
+          : 'bg-white/0 border-b border-transparent'
       }`}
     >
-      <nav className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 transition-all">
+      <nav className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
         <Brand onClick={closeMenu} />
 
         {/* ---------------- ডেস্কটপ ভিউ ---------------- */}
@@ -163,6 +163,7 @@ export const Navbar = () => {
           <DesktopLink to="/cv-guide" icon={FileText} display="hidden xl:flex">CV guide</DesktopLink>
           <DesktopLink to="/syllabus" icon={ListChecks}>Syllabus</DesktopLink>
           <DesktopLink to="/cgpa" icon={Calculator}>CGPA</DesktopLink>
+          <DesktopLink to="/community" icon={Trophy} display="hidden xl:flex">Community</DesktopLink>
           <DesktopLink to="/reviews" icon={MessageSquareHeart}>Reviews</DesktopLink>
 
           <div className="flex items-center gap-3 ml-4 pl-4 border-l border-slate-200 h-8">
@@ -224,6 +225,7 @@ export const Navbar = () => {
               <Link to="/cv-guide" onClick={closeMenu} className={mobileItem}><FileText size={18} className="text-slate-400" /> CV guide</Link>
               <Link to="/syllabus" onClick={closeMenu} className={mobileItem}><ListChecks size={18} className="text-slate-400" /> Syllabus</Link>
               <Link to="/cgpa" onClick={closeMenu} className={mobileItem}><Calculator size={18} className="text-slate-400" /> CGPA</Link>
+              <Link to="/community" onClick={closeMenu} className={mobileItem}><Trophy size={18} className="text-slate-400" /> Community</Link>
               <Link to="/reviews" onClick={closeMenu} className={mobileItem}><MessageSquareHeart size={18} className="text-slate-400" /> Reviews</Link>
               
               <div className="h-px bg-slate-100 my-2"></div>
